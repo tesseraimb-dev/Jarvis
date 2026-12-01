@@ -333,7 +333,7 @@ export const useAppStore = create<AppState>((set, get) => {
         }
         store.conversations[overlay.id] = {
           id: overlay.id,
-          title: overlay.title || 'Overlay chat',
+          title: overlay.title || 'Conversa rápida',
           createdAt: overlay.createdAt || Date.now(),
           updatedAt: overlay.updatedAt || Date.now(),
           model: overlay.model || 'default',
@@ -354,7 +354,7 @@ export const useAppStore = create<AppState>((set, get) => {
       const store = loadConversations();
       const conv: Conversation = {
         id: generateId(),
-        title: 'New chat',
+        title: 'Nova conversa',
         createdAt: Date.now(),
         updatedAt: Date.now(),
         model: model || get().selectedModel || 'default',

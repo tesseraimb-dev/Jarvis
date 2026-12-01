@@ -120,7 +120,7 @@ describe('analytics sharing choice', () => {
   it('does not enable capture when saving the choice fails', async () => {
     mocks.apiFetch.mockResolvedValue({ ok: false });
     const analytics = await import('./analytics');
-    await expect(analytics.saveAnalyticsPreference(true)).rejects.toThrow('Could not save');
+    await expect(analytics.saveAnalyticsPreference(true)).rejects.toThrow('Não foi possível salvar');
     expect(mocks.init).not.toHaveBeenCalled();
     expect(analytics.isAnalyticsEnabled()).toBe(false);
   });

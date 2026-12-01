@@ -25,7 +25,7 @@ function formatTimeRange(tr: TimeRange | string | undefined): string | null {
   const start = tr.start ? fmtDate(tr.start) : null;
   const end = tr.end ? fmtDate(tr.end) : null;
   if (start && end) return start === end ? start : `${start} – ${end}`;
-  if (start) return `after ${start}`;
+  if (start) return `depois de ${start}`;
   if (end) return `before ${end}`;
   return null;
 }
@@ -87,7 +87,7 @@ function TimelineStep({
           color: active ? 'var(--color-accent)' : 'var(--color-text-tertiary)',
         }}
       >
-        Search {index}
+        Busca {index}
       </div>
 
       <div
@@ -171,7 +171,7 @@ export function ResearchTimeline({ traces, isLive, hasContent }: Props) {
               boxShadow: '0 0 0 3px var(--color-accent-subtle)',
             }}
           />
-          <StatusLine text="Analyzing query" />
+          <StatusLine text="Analisando a pergunta" />
         </div>
       </div>
     );
@@ -192,7 +192,7 @@ export function ResearchTimeline({ traces, isLive, hasContent }: Props) {
           border: 'none',
           padding: 0,
         }}
-        title={expanded ? 'Collapse search trace' : 'Expand search trace'}
+        title={expanded ? 'Recolher etapas da busca' : 'Expandir etapas da busca'}
       >
         <span>{summary}</span>
         <Chevron size={12} />
@@ -225,7 +225,7 @@ export function ResearchTimeline({ traces, isLive, hasContent }: Props) {
                     boxShadow: '0 0 0 3px var(--color-accent-subtle)',
                   }}
                 />
-                <StatusLine text="Synthesizing findings" />
+                <StatusLine text="Reunindo as descobertas" />
               </div>
             )}
           </div>

@@ -67,7 +67,7 @@ let sdkReady: Promise<void> | null = null;
 
 export async function fetchAnalyticsIdentity(): Promise<AnalyticsIdentity> {
   const response = await apiFetch('/v1/analytics/identity');
-  if (!response.ok) throw new Error('Could not load the analytics setting.');
+  if (!response.ok) throw new Error('Não foi possível carregar a configuração de estatísticas.');
   return response.json();
 }
 
@@ -85,9 +85,9 @@ export async function saveAnalyticsPreference(enabled: boolean): Promise<void> {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ enabled }),
   });
-  if (!response.ok) throw new Error('Could not save your analytics choice. Please try again.');
+  if (!response.ok) throw new Error('Não foi possível salvar sua escolha sobre as estatísticas. Tente de novo.');
   const identity: AnalyticsIdentity = await response.json();
-  if (identity.enabled !== enabled) throw new Error('Analytics choice was not saved.');
+  if (identity.enabled !== enabled) throw new Error('A escolha sobre as estatísticas não foi salva.');
   if (enabled) {
     await initAnalytics(true);
   }

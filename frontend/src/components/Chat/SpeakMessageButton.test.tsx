@@ -16,7 +16,7 @@ describe('read-aloud feedback', () => {
       available: true,
       state: 'idle',
       speakingId: null,
-      error: 'Playback failed',
+      error: 'Falha na reprodução',
       errorId: 'failed-message',
       speak: vi.fn(async () => {}),
       stop: vi.fn(),
@@ -32,7 +32,7 @@ describe('read-aloud feedback', () => {
     );
 
     expect(failed).toContain('role="alert"');
-    expect(failed).toContain('Playback failed');
-    expect(other).not.toContain('Playback failed');
+    expect(failed).toContain('Falha na reprodução');
+    expect(other).not.toContain('Falha na reprodução');
   });
 });

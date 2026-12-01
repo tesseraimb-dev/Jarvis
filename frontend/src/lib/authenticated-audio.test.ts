@@ -62,14 +62,14 @@ describe('authenticated audio source lifecycle', () => {
     mocks.apiFetch.mockResolvedValue(new Response(null, { status: 401 }));
     const ready = vi.fn(); const error = vi.fn();
     const dispose = loadAudioSource('/api/digest/audio', ready, error);
-    await vi.waitFor(() => expect(error).toHaveBeenCalledWith('Failed to load audio (401)'));
+    await vi.waitFor(() => expect(error).toHaveBeenCalledWith('Falha ao carregar o áudio (401)'));
     expect(ready).not.toHaveBeenCalled(); expect(URL.createObjectURL).not.toHaveBeenCalled(); dispose();
   });
 
   it('reports a rejected destination and suppresses cancellation errors', async () => {
-    mocks.apiFetch.mockRejectedValue(new Error('API request must stay on the configured server'));
+    mocks.apiFetch.mockRejectedValue(new Error('A solicitação precisa ir para o servidor configurado'));
     const error = vi.fn(); const dispose = loadAudioSource('https://other.example/audio', vi.fn(), error);
-    await vi.waitFor(() => expect(error).toHaveBeenCalledWith('API request must stay on the configured server'));
+    await vi.waitFor(() => expect(error).toHaveBeenCalledWith('A solicitação precisa ir para o servidor configurado'));
     dispose();
     mocks.apiFetch.mockImplementation((_src, init) => new Promise((_resolve, reject) => {
       init.signal.addEventListener('abort', () => reject(new DOMException('cancelled', 'AbortError')));

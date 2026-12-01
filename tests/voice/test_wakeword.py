@@ -161,3 +161,13 @@ def test_pcm_to_wav_round_trip():
         assert wf.getframerate() == SR
         assert wf.getnchannels() == 1
         assert wf.getnframes() == int(SR * 0.1)
+
+
+def test_detector_hears_a_quiet_laptop_microphone():
+    # Levels measured on a MacBook Air built-in microphone: room noise around
+    # 60 RMS, speech peaking at ~300 RMS. The default settings must catch it.
+    detector = UtteranceDetector(DetectorSettings())
+    signal = np.concatenate(
+        [_noise(1.5, level=60), _voice(1.2, level=420), _noise(1.0, level=60, seed=8)]
+    )
+    assert len(_run(detector, signal)) == 1

@@ -127,7 +127,7 @@ def frame_rms(frame: np.ndarray) -> float:
 def sensitivity_to_ratio(sensitivity: float) -> float:
     """Map 0 (strict) … 1 (sensitive) to a speech/noise energy ratio."""
     s = min(1.0, max(0.0, sensitivity))
-    return 4.0 - 2.6 * s  # 4.0 → 1.4
+    return 3.0 - 1.7 * s  # 3.0 → 1.3
 
 
 @dataclass
@@ -139,7 +139,10 @@ class DetectorSettings:
     max_speech_ms: int = 6000
     end_silence_ms: int = 450
     preroll_ms: int = 300
-    min_rms: float = 220.0  # absolute floor so a dead-quiet room is not "noisy"
+    # Absolute floor so a dead-quiet room is not "noisy". Built-in laptop
+    # microphones capture normal speech at only ~100-300 RMS (int16), so this
+    # must stay well below that.
+    min_rms: float = 40.0
 
 
 class UtteranceDetector:

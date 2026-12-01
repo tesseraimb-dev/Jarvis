@@ -454,7 +454,11 @@ class Transcriber:
         )
 
     def warm_up(self) -> None:
-        self.transcribe(pcm_to_wav(np.zeros(SAMPLE_RATE // 2, dtype=np.int16)))
+        # A faint noise instead of digital silence, which makes Whisper's
+        # feature extractor divide by zero (harmless, but noisy in the log).
+        rng = np.random.default_rng(0)
+        noise = (rng.standard_normal(SAMPLE_RATE // 2) * 30).astype(np.int16)
+        self.transcribe(pcm_to_wav(noise))
 
     def transcribe(self, wav: bytes) -> str:
         result = self._backend.transcribe(

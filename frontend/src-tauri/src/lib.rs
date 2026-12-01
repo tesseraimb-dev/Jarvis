@@ -6,6 +6,8 @@ use tauri::Manager;
 use tauri_plugin_autostart::MacosLauncher;
 use tokio::sync::Mutex;
 
+mod jarvis_desktop;
+
 const OLLAMA_PORT: u16 = 11434;
 const JARVIS_PORT: u16 = 8000;
 #[cfg(not(all(target_os = "windows", target_arch = "aarch64")))]
@@ -3374,10 +3376,24 @@ pub fn run() {
 
     let boot_backend_ref = backend.clone();
     let boot_status_ref = status.clone();
+    let voice: jarvis_desktop::SharedVoice = Default::default();
+    let voice_setup_ref = voice.clone();
+    let voice_exit_ref = voice.clone();
 
     tauri::Builder::default()
         .manage(backend.clone())
         .manage(status.clone())
+        .manage(voice.clone())
+        .on_window_event(|window, event| {
+            // Closing the main window hides it to the tray (configurable), so
+            // JARVIS keeps listening; "Sair do Jarvis" in the tray quits.
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if window.label() == "main" && jarvis_desktop::load_prefs().keep_running_on_close {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
+        })
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
@@ -3455,6 +3471,37 @@ pub fn run() {
                 }
             }
 
+            // Launched at login by the autostart LaunchAgent: start in the tray.
+            if std::env::args().any(|a| a == "--hidden") {
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.hide();
+                }
+            }
+
+            // Start the JARVIS voice service once the API server answers,
+            // whether this app started it or it was already running.
+            {
+                let voice = voice_setup_ref.clone();
+                tauri::async_runtime::spawn(async move {
+                    let client = reqwest::Client::new();
+                    let url = format!("http://127.0.0.1:{}/health", JARVIS_PORT);
+                    loop {
+                        let healthy = client
+                            .get(&url)
+                            .timeout(Duration::from_secs(3))
+                            .send()
+                            .await
+                            .map(|r| r.status().is_success())
+                            .unwrap_or(false);
+                        if healthy {
+                            jarvis_desktop::ensure_voice_service(&voice).await;
+                            break;
+                        }
+                        tokio::time::sleep(Duration::from_secs(3)).await;
+                    }
+                });
+            }
+
             // Returning users keep automatic startup after they have persisted
             // a source. Fresh installs stay inert until the setup UI records
             // explicit consent and invokes `start_backend`.
@@ -3495,11 +3542,27 @@ pub fn run() {
             toggle_overlay,
             hide_overlay,
             get_overlay_conversation,
+            jarvis_desktop::system_idle_seconds,
+            jarvis_desktop::set_rest_mode,
+            jarvis_desktop::get_desktop_prefs,
+            jarvis_desktop::set_desktop_prefs,
+            jarvis_desktop::voice_service_running,
         ])
         .build(tauri::generate_context!())
         .expect("error while building OpenJarvis Desktop")
         .run(move |_app, event| {
+            // Clicking the Dock icon brings a window hidden to the tray back.
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { .. } = event {
+                if let Some(window) = _app.get_webview_window("main") {
+                    let _ = window.show();
+                    let _ = window.set_focus();
+                }
+            }
             if let tauri::RunEvent::ExitRequested { .. } = event {
+                // Stop the voice service synchronously so it never outlives the
+                // app holding the microphone.
+                tauri::async_runtime::block_on(jarvis_desktop::stop_voice_service(&voice_exit_ref));
                 let b = backend.clone();
                 tauri::async_runtime::spawn(async move {
                     b.lock().await.stop_all().await;

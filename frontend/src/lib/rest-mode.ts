@@ -45,7 +45,7 @@ async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T
 
 // Browser fallback: time since the last input event on this page.
 let lastInput = Date.now();
-if (typeof window !== 'undefined') {
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
   const bump = () => {
     lastInput = Date.now();
   };

@@ -36,6 +36,7 @@ import {
   type InferenceSource,
   type MemoryStats,
 } from '../lib/api';
+import { JarvisSettings } from '../components/Neural/JarvisSettings';
 import { isAutoUpdateDisabled, isUpdaterDisabledAtBuild, setAutoUpdateDisabled } from '../components/Desktop/UpdateChecker';
 
 const CLOUD_KEY_STATUS_CHANGED = 'openjarvis-cloud-key-status-changed';
@@ -479,6 +480,8 @@ export function SettingsPage() {
 
         <div className="flex flex-col gap-4">
           {/* Appearance */}
+          <JarvisSettings />
+
           <Section title="Aparência">
             <SettingRow label="Tema" description="Escolha a aparência do Jarvis">
               <div className="flex gap-1 p-0.5 rounded-lg" style={{ background: 'var(--color-bg-secondary)' }}>

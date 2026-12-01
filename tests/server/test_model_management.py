@@ -104,6 +104,43 @@ class TestModelPull:
 
         assert resp.status_code == 502
 
+    def test_pull_finds_ollama_inside_multi_engine(self):
+        """`jarvis serve` wraps Ollama in a MultiEngine when it also finds a
+        cloud engine; pulling must still reach the Ollama host."""
+        from openjarvis.engine.multi import MultiEngine
+
+        ollama = _make_ollama_engine(models=["qwen3.5:4b"])
+        ollama._host = "http://127.0.0.1:11434"
+        nim = _make_engine(engine_id="nim", models=["bigcode/starcoder2-15b"])
+        multi = MultiEngine([("ollama", ollama), ("nim", nim)])
+        client = TestClient(_app(multi, engine_name="multi"))
+
+        mock_resp = MagicMock()
+        mock_resp.status_code = 200
+        mock_resp.raise_for_status = MagicMock()
+
+        with patch("httpx.AsyncClient") as MockClient:
+            instance = MockClient.return_value.__aenter__.return_value
+            instance.post = AsyncMock(return_value=mock_resp)
+
+            resp = client.post("/v1/models/pull", json={"model": "qwen3.5:9b"})
+
+        assert resp.status_code == 200
+        assert MockClient.call_args.kwargs["base_url"] == "http://127.0.0.1:11434"
+
+    def test_pull_rejects_multi_engine_without_ollama(self):
+        from openjarvis.engine.multi import MultiEngine
+
+        multi = MultiEngine(
+            [
+                ("vllm", _make_engine(engine_id="vllm")),
+                ("nim", _make_engine(engine_id="nim")),
+            ]
+        )
+        client = TestClient(_app(multi, engine_name="multi"))
+        resp = client.post("/v1/models/pull", json={"model": "foo"})
+        assert resp.status_code == 501
+
 
 # ---------------------------------------------------------------------------
 # Model delete endpoint
@@ -111,6 +148,27 @@ class TestModelPull:
 
 
 class TestModelDelete:
+    def test_delete_finds_ollama_inside_multi_engine(self):
+        from openjarvis.engine.multi import MultiEngine
+
+        ollama = _make_ollama_engine(models=["qwen3:0.6b"])
+        nim = _make_engine(engine_id="nim", models=["bigcode/starcoder2-15b"])
+        client = TestClient(
+            _app(MultiEngine([("ollama", ollama), ("nim", nim)]), engine_name="multi")
+        )
+
+        mock_resp = MagicMock()
+        mock_resp.status_code = 200
+        mock_resp.raise_for_status = MagicMock()
+
+        with patch("httpx.AsyncClient") as MockClient:
+            instance = MockClient.return_value.__aenter__.return_value
+            instance.request = AsyncMock(return_value=mock_resp)
+            resp = client.delete("/v1/models/qwen3:0.6b")
+
+        assert resp.status_code == 200
+        assert resp.json()["status"] == "deleted"
+
     def test_delete_rejects_non_ollama(self):
         engine = _make_engine(engine_id="vllm")
         client = TestClient(_app(engine, engine_name="vllm"))

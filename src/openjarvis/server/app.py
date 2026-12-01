@@ -482,6 +482,15 @@ def create_app(
     app.include_router(upload_router)
     app.include_router(research_router)
     app.include_router(analytics_router)
+
+    # JARVIS Neural Core: aggregate real bus activity into a visual state.
+    from openjarvis.server.jarvis_routes import JarvisPresence, create_jarvis_router
+
+    presence = JarvisPresence()
+    presence.attach(bus)
+    app.state.jarvis_presence = presence
+    app.include_router(create_jarvis_router())
+
     include_all_routes(app)
 
     # Restore SendBlue channel bindings from database on startup

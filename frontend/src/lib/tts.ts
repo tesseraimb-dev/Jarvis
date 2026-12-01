@@ -52,7 +52,52 @@ export function shouldAutoplayFinishedReply(
     && lastMessage.id !== autoSpokenId;
 }
 
+// Loudness envelope of the utterance now playing, for the Neural Core pulse.
+// Computed by decoding the synthesized audio offline, so the playback path
+// itself (the <audio> element) stays exactly as it was.
+const ENVELOPE_STEP_SECONDS = 0.05;
+let envelope: Float32Array | null = null;
+
+/** RMS loudness (0–1) per `stepSeconds` window of decoded PCM samples. */
+export function computeLoudnessEnvelope(samples: Float32Array, sampleRate: number, stepSeconds = ENVELOPE_STEP_SECONDS): Float32Array {
+  const step = Math.max(1, Math.round(sampleRate * stepSeconds));
+  const out = new Float32Array(Math.ceil(samples.length / step));
+  let peak = 0;
+  for (let w = 0; w < out.length; w++) {
+    let sum = 0;
+    const end = Math.min(samples.length, (w + 1) * step);
+    for (let i = w * step; i < end; i++) sum += samples[i] * samples[i];
+    const rms = Math.sqrt(sum / Math.max(1, end - w * step));
+    out[w] = rms;
+    if (rms > peak) peak = rms;
+  }
+  if (peak > 0) for (let w = 0; w < out.length; w++) out[w] = Math.min(1, out[w] / peak);
+  return out;
+}
+
+async function decodeEnvelope(blob: Blob, mine: number): Promise<void> {
+  try {
+    const Ctx = (globalThis as { OfflineAudioContext?: typeof OfflineAudioContext }).OfflineAudioContext;
+    if (!Ctx) return;
+    const data = await blob.arrayBuffer();
+    const ctx = new Ctx(1, 1, 24000);
+    const buffer = await ctx.decodeAudioData(data);
+    if (mine !== token) return;
+    envelope = computeLoudnessEnvelope(buffer.getChannelData(0), buffer.sampleRate);
+  } catch {
+    envelope = null;
+  }
+}
+
+/** Loudness (0–1) of the reply being read aloud right now; 0 when silent. */
+export function getTtsOutputLevel(): number {
+  if (!audio || !envelope || audio.paused) return 0;
+  const index = Math.floor(audio.currentTime / ENVELOPE_STEP_SECONDS);
+  return envelope[index] ?? 0;
+}
+
 function teardown(): void {
+  envelope = null;
   if (audio) {
     // Detach first: clearing src re-runs the media load algorithm, which fails
     // on an empty source and dispatches an `error` event. With the handler
@@ -118,6 +163,7 @@ export const useTtsStore = create<TtsStore>((set, get) => ({
 
       const url = URL.createObjectURL(blob);
       objectUrl = url;
+      void decodeEnvelope(blob, mine);
       const el = new Audio(url);
       audio = el;
 

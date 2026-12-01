@@ -215,7 +215,7 @@ function HostedView() {
             <span>Servidor em execução</span>
           </div>
           <button
-            onClick={() => navigate('/')}
+            onClick={() => navigate('/conversa')}
             className="inline-flex items-center gap-2.5 px-6 py-3 rounded-xl text-sm font-medium transition-opacity cursor-pointer"
             style={{ background: 'var(--color-accent)', color: 'var(--color-on-accent)' }}
             onMouseEnter={(e) => (e.currentTarget.style.opacity = '0.9')}
@@ -290,7 +290,7 @@ function DesktopView() {
           O motor Ollama, o servidor da API e o modelo de IA estão ativos.
         </p>
         <button
-          onClick={() => navigate('/')}
+          onClick={() => navigate('/conversa')}
           className="inline-flex items-center gap-2.5 px-6 py-3 rounded-xl text-sm font-medium transition-opacity cursor-pointer"
           style={{ background: 'var(--color-accent)', color: 'var(--color-on-accent)' }}
           onMouseEnter={(e) => (e.currentTarget.style.opacity = '0.9')}

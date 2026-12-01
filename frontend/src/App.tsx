@@ -8,6 +8,9 @@ import { GetStartedPage } from './pages/GetStartedPage';
 import { AgentsPage } from './pages/AgentsPage';
 import { DataSourcesPage } from './pages/DataSourcesPage';
 import { LogsPage } from './pages/LogsPage';
+import { NeuralCorePage } from './pages/NeuralCorePage';
+import { RestModePage } from './pages/RestModePage';
+import { RestModeWatcher } from './components/Neural/RestModeWatcher';
 import { CommandPalette } from './components/CommandPalette';
 import { SetupScreen } from './components/SetupScreen';
 import { Toaster } from './components/ui/sonner';
@@ -192,8 +195,10 @@ export default function App() {
     <>
       <UpdateChecker />
       <Routes>
+        <Route path="descanso" element={<RestModePage />} />
         <Route element={<Layout />}>
-          <Route index element={<ChatPage />} />
+          <Route index element={<NeuralCorePage />} />
+          <Route path="conversa" element={<ChatPage />} />
           <Route path="dashboard" element={<DashboardPage />} />
           <Route path="settings" element={<SettingsPage />} />
           <Route path="get-started" element={<GetStartedPage />} />
@@ -202,6 +207,7 @@ export default function App() {
           <Route path="logs" element={<LogsPage />} />
         </Route>
       </Routes>
+      <RestModeWatcher />
       <Toaster position="bottom-right" />
       {commandPaletteOpen && <CommandPalette />}
       {optInModalOpen && (

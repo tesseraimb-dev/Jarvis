@@ -607,7 +607,7 @@ def build_capabilities(
                 getattr(getattr(config, "agent_manager", None), "enabled", False)
             )
             available = bool(own) or agent_manager is not None or enabled
-            if agent_manager is not None and not own:
+            if not own and (agent_manager is not None or enabled):
                 detail = "Gerenciador de agentes"
         elif spec.id == "connectors":
             available = bool(data_sources) or bool(own)

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate, useLocation } from 'react-router';
 import {
+  Orbit,
   MessageSquare,
   Plus,
   BarChart3,
@@ -45,15 +46,16 @@ export function Sidebar() {
   const handleNewChat = () => {
     // Don't create a new chat if the current one is empty
     if (messages.length === 0) {
-      navigate('/');
+      navigate('/conversa');
       return;
     }
     createConversation(selectedModel);
-    navigate('/');
+    navigate('/conversa');
   };
 
   const navItems = [
-    { path: '/', icon: MessageSquare, label: 'Conversa' },
+    { path: '/', icon: Orbit, label: 'Núcleo JARVIS' },
+    { path: '/conversa', icon: MessageSquare, label: 'Conversa' },
     { path: '/dashboard', icon: BarChart3, label: 'Painel' },
     { path: '/data-sources', icon: Database, label: 'Fontes de dados' },
     { path: '/agents', icon: Bot, label: 'Agentes' },

@@ -754,3 +754,29 @@
   background: var(--color-accent);
   text-decoration: none;
 }
+
+/* JARVIS Neural Core */
+@keyframes jarvis-link-flow {
+  to { stroke-dashoffset: -24; }
+}
+.jarvis-link-flow {
+  animation: jarvis-link-flow 0.6s linear infinite;
+}
+@keyframes jarvis-node-pulse {
+  0%, 100% { filter: drop-shadow(0 0 0 rgba(95, 246, 255, 0)); }
+  50% { filter: drop-shadow(0 0 10px rgba(95, 246, 255, 0.9)); }
+}
+.jarvis-node-active {
+  animation: jarvis-node-pulse 1.1s ease-in-out infinite;
+}
+@keyframes jarvis-scan {
+  0% { opacity: 0.25; }
+  50% { opacity: 1; }
+  100% { opacity: 0.25; }
+}
+.jarvis-blink {
+  animation: jarvis-scan 2.4s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .jarvis-link-flow, .jarvis-node-active, .jarvis-blink { animation: none; }
+}

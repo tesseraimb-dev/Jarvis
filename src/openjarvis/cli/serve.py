@@ -478,6 +478,24 @@ def serve(
                         system_prompt_config=config.system_prompt,
                     )
 
+                # The HTTP chat path has no way to ask the user, so tools marked
+                # ``requires_confirmation`` (shell_exec, git_commit, agent_kill)
+                # fail closed. ``security.enforce_tool_confirmation = false``
+                # opts in to auto-approving them, matching the managed-agent
+                # routes.
+                agent_init_params = _inspect.signature(agent_cls.__init__).parameters
+                if (
+                    not config.security.enforce_tool_confirmation
+                    and "confirm_callback" in agent_init_params
+                    and "interactive" in agent_init_params
+                ):
+                    agent_kwargs["interactive"] = True
+                    agent_kwargs["confirm_callback"] = lambda _prompt: True
+                    logger.warning(
+                        "security.enforce_tool_confirmation is false: tools "
+                        "that require confirmation run without asking."
+                    )
+
                 agent = agent_cls(engine, model_name, **agent_kwargs)
                 from openjarvis.security.runtime import wire_agent_security
 

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html>
+<html lang="pt-BR">
 <head>
 <meta charset="utf-8">
 <style>
@@ -148,7 +148,7 @@ html,body,:root{
       <select id="model-select"><option>loading...</option></select>
       <svg class="arrow" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
     </div>
-    <input id="input" type="text" placeholder="Ask Jarvis anything..." autofocus>
+    <input id="input" type="text" placeholder="Pergunte qualquer coisa ao Jarvis..." autofocus>
     <button id="send-btn" class="btn" disabled title="Send">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
     </button>
@@ -161,7 +161,7 @@ const input=document.getElementById('input');
 const sendBtn=document.getElementById('send-btn');
 const messagesEl=document.getElementById('messages');
 let streaming=false,abort=null,model='qwen3.5:4b';
-let convId='', convTitle='Overlay chat', convCreated=Date.now();
+let convId='', convTitle='Conversa rápida', convCreated=Date.now();
 let messages=[];
 
 function genId(){return Date.now().toString(36)+Math.random().toString(36).slice(2,8)}
@@ -195,7 +195,7 @@ fetch('/v1/models').then(r=>r.json()).then(d=>{
     modelSelect.appendChild(g);
   }
   if(cloudModels.length){
-    const g=document.createElement('optgroup');g.label='Cloud';
+    const g=document.createElement('optgroup');g.label='Nuvem';
     cloudModels.forEach(id=>{const o=document.createElement('option');o.value=id;o.textContent=id;g.appendChild(o)});
     modelSelect.appendChild(g);
   }
@@ -325,7 +325,7 @@ document.addEventListener('keydown',e=>{
 });
 sendBtn.addEventListener('click',()=>{if(streaming){abort&&abort.abort()}else send()});
 document.getElementById('new-btn').addEventListener('click',()=>{
-  convId=genId();convTitle='Overlay chat';convCreated=Date.now();
+  convId=genId();convTitle='Conversa rápida';convCreated=Date.now();
   messages=[];
   while(messagesEl.firstChild) messagesEl.removeChild(messagesEl.firstChild);
   save();input.focus();
@@ -389,7 +389,7 @@ async function send(){
     }
   }catch(e){
     if(e.name!=='AbortError'){
-      acc='Could not get a response. Is the backend running?';
+      acc='Não foi possível obter uma resposta. O servidor do Jarvis está rodando?';
       b.textContent=acc;
     }
   }finally{

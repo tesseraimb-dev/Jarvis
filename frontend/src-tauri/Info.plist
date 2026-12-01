@@ -2,6 +2,14 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+  <key>CFBundleDevelopmentRegion</key>
+  <string>pt_BR</string>
+  <key>CFBundleLocalizations</key>
+  <array>
+    <string>pt_BR</string>
+  </array>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>O Jarvis usa o microfone para entender seus comandos de voz.</string>
   <key>NSAppTransportSecurity</key>
   <dict>
     <!-- The desktop API URL is user-configurable, so it cannot be represented

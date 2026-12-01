@@ -36,7 +36,7 @@ import {
   type InferenceSource,
   type MemoryStats,
 } from '../lib/api';
-import { isAutoUpdateDisabled, setAutoUpdateDisabled } from '../components/Desktop/UpdateChecker';
+import { isAutoUpdateDisabled, isUpdaterDisabledAtBuild, setAutoUpdateDisabled } from '../components/Desktop/UpdateChecker';
 
 const CLOUD_KEY_STATUS_CHANGED = 'openjarvis-cloud-key-status-changed';
 
@@ -943,7 +943,12 @@ export function SettingsPage() {
 
           {/* Updates */}
           <Section title="Atualizações">
-            <SettingRow label="Auto-update" description="Procura novas versões do app automaticamente a cada 30 minutos">
+            {isUpdaterDisabledAtBuild() ? (
+            <SettingRow label="Atualizações desativadas" description="Esta versão do app foi compilada localmente com a tradução para português. As atualizações automáticas ficam desligadas para o app não ser trocado pela versão oficial em inglês.">
+              <span />
+            </SettingRow>
+            ) : (<>
+            <SettingRow label="Atualização automática" description="Procura novas versões do app automaticamente a cada 30 minutos">
               <button
                 onClick={() => handleAutoUpdateToggle(!autoUpdateEnabled)}
                 className="relative inline-flex h-5 w-9 items-center rounded-full transition-colors"
@@ -972,6 +977,7 @@ export function SettingsPage() {
                 {updateCheckState === 'idle' && 'Verificar agora'}
               </button>
             </SettingRow>
+            </>)}
           </Section>
 
           {/* About */}

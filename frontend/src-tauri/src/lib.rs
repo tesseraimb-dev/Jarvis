@@ -504,7 +504,7 @@ impl Default for SetupStatus {
     fn default() -> Self {
         Self {
             phase: "awaiting_source".into(),
-            detail: "Choose where OpenJarvis should run models.".into(),
+            detail: "Escolha onde o Jarvis deve rodar os modelos.".into(),
             ollama_ready: false,
             server_ready: false,
             model_ready: false,
@@ -519,7 +519,7 @@ impl SetupStatus {
     fn starting(cfg: &InferenceConfig) -> Self {
         Self {
             phase: "starting".into(),
-            detail: "Initializing...".into(),
+            detail: "Iniciando...".into(),
             source: match cfg.kind {
                 SourceKind::Ollama => "ollama",
                 SourceKind::Custom => "custom",
@@ -1080,7 +1080,7 @@ async fn boot_backend(backend: SharedBackend, status: SharedStatus) {
         {
             let mut s = status.lock().await;
             s.phase = "ollama".into();
-            s.detail = "Starting inference engine...".into();
+            s.detail = "Iniciando o motor de IA...".into();
         }
 
         // Try the bundled sidecar first, fall back to system ollama
@@ -1107,14 +1107,14 @@ async fn boot_backend(backend: SharedBackend, status: SharedStatus) {
         let ollama_url = format!("http://127.0.0.1:{}/api/tags", OLLAMA_PORT);
         if !wait_for_url(&ollama_url, Duration::from_secs(30)).await {
             let mut s = status.lock().await;
-            s.error = Some("Could not start Ollama. Install it from https://ollama.com".into());
+            s.error = Some("Não foi possível iniciar o Ollama. Instale em https://ollama.com".into());
             return;
         }
 
         {
             let mut s = status.lock().await;
             s.ollama_ready = true;
-            s.detail = "Inference engine ready.".into();
+            s.detail = "Motor de IA pronto.".into();
         }
 
         // Phase 2: Resolve one model to serve. Prefer an installed model on
@@ -1126,7 +1126,7 @@ async fn boot_backend(backend: SharedBackend, status: SharedStatus) {
         {
             let mut s = status.lock().await;
             s.phase = "model".into();
-            s.detail = format!("Checking for {}...", model);
+            s.detail = format!("Verificando o modelo {}...", model);
         }
 
         let installed_models = ollama_model_names().await;
@@ -1137,7 +1137,7 @@ async fn boot_backend(backend: SharedBackend, status: SharedStatus) {
         } else {
             {
                 let mut s = status.lock().await;
-                s.detail = format!("Downloading {}... (this may take a minute)", model);
+                s.detail = format!("Baixando {}... (pode levar um minuto)", model);
             }
             match pull_model(&model).await {
                 Ok(()) => model.clone(),
@@ -1154,7 +1154,7 @@ async fn boot_backend(backend: SharedBackend, status: SharedStatus) {
                     } else {
                         {
                             let mut s = status.lock().await;
-                            s.detail = format!("Downloading {}...", FALLBACK_MODEL);
+                            s.detail = format!("Baixando {}...", FALLBACK_MODEL);
                         }
                         if let Err(e2) = pull_model(FALLBACK_MODEL).await {
                             if let Some(installed) =
@@ -1163,7 +1163,7 @@ async fn boot_backend(backend: SharedBackend, status: SharedStatus) {
                                 installed
                             } else {
                                 let mut s = status.lock().await;
-                                s.error = Some(format!("Failed to download model: {}", e2));
+                                s.error = Some(format!("Falha ao baixar o modelo: {}", e2));
                                 return;
                             }
                         } else {
@@ -1176,7 +1176,7 @@ async fn boot_backend(backend: SharedBackend, status: SharedStatus) {
 
         if resolved_model != model {
             let mut s = status.lock().await;
-            s.detail = format!("Using installed model {}.", resolved_model);
+            s.detail = format!("Usando o modelo instalado {}.", resolved_model);
         }
 
         serve_model_override = Some(resolved_model.clone());
@@ -1195,7 +1195,7 @@ async fn boot_backend(backend: SharedBackend, status: SharedStatus) {
         {
             let mut s = status.lock().await;
             s.model_ready = true;
-            s.detail = "Model ready.".into();
+            s.detail = "Modelo pronto.".into();
         }
     } else {
         // Custom OpenAI-compatible endpoint: never start Ollama, never download.
@@ -1207,7 +1207,7 @@ async fn boot_backend(backend: SharedBackend, status: SharedStatus) {
         {
             let mut s = status.lock().await;
             s.phase = "model".into();
-            s.detail = format!("Connecting to {}...", host);
+            s.detail = format!("Conectando a {}...", host);
         }
         if host.is_empty() || !endpoint_reachable(&host, Duration::from_secs(15)).await {
             let mut s = status.lock().await;
@@ -1228,7 +1228,7 @@ async fn boot_backend(backend: SharedBackend, status: SharedStatus) {
         if let Some((engine, host)) = &plan.engine_host {
             if let Err(e) = set_engine_host_in_config(engine, host) {
                 let mut s = status.lock().await;
-                s.error = Some(format!("Could not write engine config: {}", e));
+                s.error = Some(format!("Não foi possível gravar a configuração do motor: {}", e));
                 return;
             }
         }
@@ -1236,7 +1236,7 @@ async fn boot_backend(backend: SharedBackend, status: SharedStatus) {
             let mut s = status.lock().await;
             s.ollama_ready = true;
             s.model_ready = true;
-            s.detail = "Connected to custom endpoint.".into();
+            s.detail = "Conectado ao servidor personalizado.".into();
         }
     }
 
@@ -1244,7 +1244,7 @@ async fn boot_backend(backend: SharedBackend, status: SharedStatus) {
     {
         let mut s = status.lock().await;
         s.phase = "server".into();
-        s.detail = "Starting API server...".into();
+        s.detail = "Iniciando o servidor da API...".into();
     }
 
     let uv_bin = resolve_bin("uv");
@@ -1312,7 +1312,7 @@ async fn boot_backend(backend: SharedBackend, status: SharedStatus) {
 
         {
             let mut s = status.lock().await;
-            s.detail = "Downloading OpenJarvis (first launch)...".into();
+            s.detail = "Baixando o OpenJarvis (primeira inicialização)...".into();
         }
 
         let mut clone_cmd = tokio::process::Command::new(&git_bin);
@@ -1447,13 +1447,13 @@ async fn boot_backend(backend: SharedBackend, status: SharedStatus) {
                     // false otherwise because we skipped those steps).
                     if let Err(err) = pending_rollback.confirm(&mut cfg) {
                         let mut s = status.lock().await;
-                        s.error = Some(format!("Could not confirm inference setup: {}", err));
+                        s.error = Some(format!("Não foi possível confirmar a configuração dos modelos: {}", err));
                         return;
                     }
                     let mut s = status.lock().await;
                     s.phase = "ready".into();
                     s.detail =
-                        format!("Connected to existing API server on port {}.", JARVIS_PORT,);
+                        format!("Conectado ao servidor da API já em execução na porta {}.", JARVIS_PORT,);
                     s.server_ready = true;
                     s.model_ready = true;
                     s.ollama_ready = true;
@@ -1523,7 +1523,7 @@ async fn boot_backend(backend: SharedBackend, status: SharedStatus) {
     // boot so users don't restart the app thinking it's stuck.
     {
         let mut s = status.lock().await;
-        s.detail = "Installing dependencies (uv sync — may take 1-2 min on first boot)...".into();
+        s.detail = "Instalando dependências (uv sync — pode levar 1 a 2 min na primeira vez)...".into();
     }
     let mut sync_cmd = tokio::process::Command::new(&uv_bin);
     sync_cmd
@@ -1573,7 +1573,7 @@ async fn boot_backend(backend: SharedBackend, status: SharedStatus) {
 
     {
         let mut s = status.lock().await;
-        s.detail = "Verifying Rust extension (openjarvis_rust)...".into();
+        s.detail = "Verificando a extensão em Rust (openjarvis_rust)...".into();
     }
     if let Err(err) = verify_openjarvis_rust_extension(root, &uv_bin).await {
         let mut s = status.lock().await;
@@ -1583,7 +1583,7 @@ async fn boot_backend(backend: SharedBackend, status: SharedStatus) {
 
     {
         let mut s = status.lock().await;
-        s.detail = format!("Starting API server from {}...", root.display());
+        s.detail = format!("Iniciando o servidor da API a partir de {}...", root.display());
     }
 
     let mut cmd = tokio::process::Command::new(&uv_bin);
@@ -1726,7 +1726,7 @@ async fn boot_backend(backend: SharedBackend, status: SharedStatus) {
 
     if let Err(err) = pending_rollback.confirm(&mut cfg) {
         let mut s = status.lock().await;
-        s.error = Some(format!("Could not confirm inference setup: {}", err));
+        s.error = Some(format!("Não foi possível confirmar a configuração dos modelos: {}", err));
         return;
     }
 
@@ -1734,7 +1734,7 @@ async fn boot_backend(backend: SharedBackend, status: SharedStatus) {
         let mut s = status.lock().await;
         s.server_ready = true;
         s.phase = "ready".into();
-        s.detail = "All systems ready.".into();
+        s.detail = "Tudo pronto.".into();
     }
 
     // Phase 4: done. We intentionally do NOT auto-pull the rest of the
@@ -1772,7 +1772,7 @@ async fn start_backend(
 ) -> Result<(), String> {
     if read_configured_inference_config().is_none() {
         *status.lock().await = SetupStatus::default();
-        return Err("Choose an inference source before starting OpenJarvis.".into());
+        return Err("Escolha a origem dos modelos antes de iniciar o Jarvis.".into());
     }
     let b = backend.inner().clone();
     let s = status.inner().clone();
@@ -3395,11 +3395,11 @@ pub fn run() {
         }))
         .setup(move |app| {
             // System tray
-            let show = MenuItemBuilder::with_id("show", "Show / Hide").build(app)?;
-            let health = MenuItemBuilder::with_id("health", "Health: starting...")
+            let show = MenuItemBuilder::with_id("show", "Mostrar / Ocultar").build(app)?;
+            let health = MenuItemBuilder::with_id("health", "Status: iniciando...")
                 .enabled(false)
                 .build(app)?;
-            let quit = MenuItemBuilder::with_id("quit", "Quit OpenJarvis").build(app)?;
+            let quit = MenuItemBuilder::with_id("quit", "Sair do Jarvis").build(app)?;
 
             let menu = MenuBuilder::new(app)
                 .item(&show)

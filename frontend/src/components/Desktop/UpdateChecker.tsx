@@ -5,7 +5,18 @@ type UpdateState = 'idle' | 'available' | 'downloading' | 'ready' | 'error';
 const CHECK_INTERVAL_MS = 30 * 60 * 1000; // 30 minutes
 const DISABLED_KEY = 'oj-auto-update-disabled';
 
+/**
+ * True when the build was made with ``VITE_OPENJARVIS_NO_UPDATER=1``. Such
+ * builds (for example a locally built, translated app) must never replace
+ * themselves with an upstream release, so every update check is skipped.
+ */
+export function isUpdaterDisabledAtBuild(): boolean {
+  const flag = (import.meta as any).env?.VITE_OPENJARVIS_NO_UPDATER;
+  return flag === '1' || flag === 'true';
+}
+
 export function isAutoUpdateDisabled(): boolean {
+  if (isUpdaterDisabledAtBuild()) return true;
   try {
     return localStorage.getItem(DISABLED_KEY) === '1';
   } catch {

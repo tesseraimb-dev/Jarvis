@@ -1,0 +1,108 @@
+"""Instant macOS actions for short, unambiguous requests.
+
+"Abra o navegador" or "feche a Calculadora" do not need the language model:
+running them directly answers at once and can never claim an action that did
+not happen. Anything longer or compound ("abra o relatório e me resuma") still
+goes to the agent.
+"""
+
+from __future__ import annotations
+
+import re
+import time
+import uuid
+from dataclasses import dataclass
+from typing import Any, Dict, Optional
+
+_OPEN = r"abr[ae]|abrir|abre|inici[ae]|iniciar|lanc[ae]|execut[ae]|mostr[ae]|entr[ae] n[oa]|v[aá] para|acess[ae]|open"
+_CLOSE = r"fech[ae]|fechar|encerr[ae]|encerrar|sa[ií]a d[oa]|quit|close"
+_PREFIX = r"^(?:(?:ok|ei|e a[ií]|oi)\s*,?\s*)?(?:jarvis\s*[,.!]?\s*)?(?:(?:por favor|pfv|pode|voc[eê] pode|consegue)\s*,?\s*)?"
+_SUFFIX = r"\s*(?:,?\s*(?:por favor|pfv|agora|pra mim|para mim))?\s*[.!?]*$"
+
+_OPEN_RE = re.compile(_PREFIX + rf"(?:{_OPEN})\s+(?P<target>.+?)" + _SUFFIX, re.IGNORECASE)
+_CLOSE_RE = re.compile(_PREFIX + rf"(?:{_CLOSE})\s+(?P<target>.+?)" + _SUFFIX, re.IGNORECASE)
+
+# Requests that need understanding, not a single action.
+_COMPLEX = re.compile(
+    r"\b(e (?:me|depois|ent[aã]o|tamb[eé]m|resum|l[eê]|escrev|envi|mand|procur|pesquis)|resum|traduz|explic|"
+    r"envi[ae]|mand[ae]|escrev|cri[ae]|apag|delet|mov[ae]|renome|pesquis|busc|qual|quais|quanto|como|por que|porque)\b",
+    re.IGNORECASE,
+)
+
+
+@dataclass(frozen=True)
+class QuickAction:
+    tool: str
+    params: Dict[str, Any]
+
+
+def match_quick_action(text: str) -> Optional[QuickAction]:
+    """The direct action for ``text``, or None when the agent should answer."""
+    # Drop a trailing instruction block such as the voice service's
+    # "[Pedido feito por voz ...]" hint.
+    text = re.split(r"\n\s*\n\s*\[", text or "", maxsplit=1)[0].strip()
+    if not text or len(text) > 120 or "\n" in text or _COMPLEX.search(text):
+        return None
+    for regex, tool, key in ((_CLOSE_RE, "mac_close_app", "app"), (_OPEN_RE, "mac_open", "target")):
+        m = regex.match(text)
+        if not m:
+            continue
+        target = m.group("target").strip(" ,.;:")
+        if not target or len(target.split()) > 6 or re.search(r"\s(e|ou)\s", target, re.IGNORECASE):
+            return None
+        return QuickAction(tool=tool, params={key: target})
+    return None
+
+
+def run_quick_action(action: QuickAction, bus=None, tool=None) -> tuple[bool, str]:
+    """Run ``action`` with ``tool`` (the agent's instance) and return
+    (success, reply in pt-BR)."""
+    from openjarvis.core.events import EventType
+
+    if tool is None:
+        from openjarvis.core.registry import ToolRegistry
+
+        tool = ToolRegistry.get(action.tool)()
+    call_id = uuid.uuid4().hex[:8]
+    if bus is not None:
+        bus.publish(
+            EventType.TOOL_CALL_START,
+            {"tool": action.tool, "call_id": call_id, "arguments": action.params},
+        )
+    started = time.time()
+    try:
+        result = tool.execute(**action.params)
+        ok, content = bool(result.success), str(result.content)
+    except Exception as exc:  # report, never claim success
+        ok, content = False, f"Não consegui executar: {exc}"
+    if bus is not None:
+        bus.publish(
+            EventType.TOOL_CALL_END,
+            {
+                "tool": action.tool,
+                "call_id": call_id,
+                "success": ok,
+                "latency": time.time() - started,
+            },
+        )
+    return ok, reply_for(action, ok, content)
+
+
+def reply_for(action: QuickAction, ok: bool, content: str) -> str:
+    if not ok:
+        return content
+    first = content.splitlines()[0]
+    if action.tool == "mac_close_app":
+        return first.replace("Aplicativo fechado:", "Pronto, fechei o").rstrip(".") + "."
+    for prefix, spoken in (
+        ("Aplicativo aberto:", "Pronto, abri o"),
+        ("Site aberto:", "Pronto, abri o site"),
+        ("Documento aberto:", "Pronto, abri o documento"),
+        ("Aberto:", "Pronto, abri"),
+    ):
+        if first.startswith(prefix):
+            return f"{spoken}{first[len(prefix):].rstrip('.')}."
+    return first
+
+
+__all__ = ["QuickAction", "match_quick_action", "reply_for", "run_quick_action"]

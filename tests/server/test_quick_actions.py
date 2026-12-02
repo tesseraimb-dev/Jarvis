@@ -1,0 +1,91 @@
+"""Short Mac commands run at once, without the language model."""
+
+from __future__ import annotations
+
+import pytest
+
+from openjarvis.server.quick_actions import QuickAction, match_quick_action, reply_for
+
+
+@pytest.mark.parametrize(
+    ("text", "tool", "target"),
+    [
+        ("Abra o navegador", "mac_open", "o navegador"),
+        ("Jarvis, abre a calculadora.", "mac_open", "a calculadora"),
+        ("abrir youtube.com", "mac_open", "youtube.com"),
+        ("pode abrir o Spotify, por favor?", "mac_open", "o Spotify"),
+        ("feche a Calculadora", "mac_close_app", "a Calculadora"),
+        ("Encerre o Safari agora", "mac_close_app", "o Safari"),
+    ],
+)
+def test_matches_simple_commands(text, tool, target):
+    action = match_quick_action(text)
+    assert action is not None
+    assert action.tool == tool
+    assert list(action.params.values()) == [target]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "",
+        "que horas são?",
+        "abra o relatório e me resuma",
+        "abra o e-mail e envie uma resposta para o João",
+        "qual app eu abro para editar fotos?",
+        "abra uma pesquisa sobre o clima amanhã em São Paulo e Rio de Janeiro",
+        "feche os olhos e imagine uma praia",
+    ],
+)
+def test_leaves_everything_else_to_the_agent(text):
+    assert match_quick_action(text) is None
+
+
+def test_voice_hint_is_ignored():
+    from openjarvis.voice.service import VOICE_HINT
+
+    action = match_quick_action("abra o navegador" + VOICE_HINT)
+    assert action is not None and action.params == {"target": "o navegador"}
+
+
+def test_replies():
+    assert reply_for(QuickAction("mac_open", {}), True, "Aplicativo aberto: Calculator") == "Pronto, abri o Calculator."
+    assert reply_for(QuickAction("mac_close_app", {}), True, "Aplicativo fechado: Safari") == "Pronto, fechei o Safari."
+    assert reply_for(QuickAction("mac_open", {}), False, "Não encontrei.") == "Não encontrei."
+
+
+def test_chat_route_runs_quick_action_without_the_model(monkeypatch):
+    from unittest.mock import MagicMock
+
+    from fastapi.testclient import TestClient
+
+    from openjarvis.agents.simple import SimpleAgent
+    from openjarvis.server.app import create_app
+    from openjarvis.tools import mac_control
+    from openjarvis.tools.mac_control import MacOpenTool
+
+    calls = []
+
+    def fake_execute(self, **params):
+        calls.append(params)
+        from openjarvis.core.types import ToolResult
+
+        return ToolResult(tool_name="mac_open", content="Aplicativo aberto: Calculator", success=True)
+
+    monkeypatch.setattr(MacOpenTool, "execute", fake_execute)
+    engine = MagicMock()
+    engine.engine_id = "mock"
+    engine.health.return_value = True
+    engine.list_models.return_value = ["m"]
+    agent = SimpleAgent(engine, "m")
+    agent._tools = [MacOpenTool()]
+    client = TestClient(create_app(engine, "m", agent=agent))
+    resp = client.post(
+        "/v1/chat/completions",
+        json={"model": "m", "messages": [{"role": "user", "content": "Abra a calculadora"}]},
+    )
+    assert resp.status_code == 200
+    assert resp.json()["choices"][0]["message"]["content"] == "Pronto, abri o Calculator."
+    assert calls == [{"target": "a calculadora"}]
+    engine.generate.assert_not_called()
+    assert mac_control is not None

@@ -194,12 +194,8 @@ export function NeuralCorePage() {
       </section>
 
       <div className="relative z-10 flex flex-col items-center pointer-events-none -mt-2">
-          <h1
-            className="text-[clamp(22px,3.2vw,38px)] font-light tracking-[0.55em] pl-[0.55em]"
-            style={{ color: '#e6fbff', textShadow: `0 0 18px ${accent}aa, 0 0 42px ${accent}55` }}
-          >
-            J.A.R.V.I.S.
-          </h1>
+          {/* The visible title was removed at the user's request; kept for screen readers. */}
+          <h1 className="sr-only">J.A.R.V.I.S.</h1>
           <div className="mt-1 text-[11px] tracking-[0.42em] pl-[0.42em]" style={{ color: accent }} aria-live="polite">
             {STATE_LABELS[state]}
           </div>

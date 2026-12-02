@@ -1,0 +1,104 @@
+"""JARVIS macOS actions: name resolution and honest results."""
+
+from __future__ import annotations
+
+import sys
+from types import SimpleNamespace
+
+import pytest
+
+from openjarvis.tools import mac_control
+from openjarvis.tools.mac_control import (
+    MacCloseAppTool,
+    MacOpenTool,
+    as_url,
+    resolve_app_name,
+)
+
+
+@pytest.mark.parametrize(
+    ("spoken", "app"),
+    [
+        ("navegador", "Safari"),
+        ("o navegador", "Safari"),
+        ("Calculadora", "Calculator"),
+        ("a calculadora", "Calculator"),
+        ("Calendário", "Calendar"),
+        ("app do WhatsApp", "WhatsApp"),
+        ("Ajustes do Sistema", "System Settings"),
+        ("Pixelmator Pro", "Pixelmator Pro"),
+    ],
+)
+def test_resolve_app_name(spoken, app):
+    assert resolve_app_name(spoken) == app
+
+
+def test_urls():
+    assert as_url("youtube.com") == "https://youtube.com"
+    assert as_url("https://g1.globo.com/x") == "https://g1.globo.com/x"
+    assert as_url("www.uol.com.br") == "https://www.uol.com.br"
+    assert as_url("Calculadora") is None
+    assert as_url("relatório de vendas") is None
+
+
+class _Recorder:
+    def __init__(self, results):
+        self.calls = []
+        self.results = list(results)
+
+    def __call__(self, cmd, timeout=15.0):
+        self.calls.append(cmd)
+        code, out = self.results.pop(0) if self.results else (0, "")
+        return SimpleNamespace(returncode=code, stdout=out, stderr="")
+
+
+@pytest.fixture
+def on_mac(monkeypatch):
+    monkeypatch.setattr(sys, "platform", "darwin")
+
+
+def test_open_app_by_portuguese_name(monkeypatch, on_mac):
+    rec = _Recorder([(0, "")])
+    monkeypatch.setattr(mac_control, "_run", rec)
+    result = MacOpenTool().execute(target="a Calculadora")
+    assert result.success
+    assert rec.calls == [["open", "-a", "Calculator"]]
+
+
+def test_open_site(monkeypatch, on_mac):
+    rec = _Recorder([(0, "")])
+    monkeypatch.setattr(mac_control, "_run", rec)
+    assert MacOpenTool().execute(target="youtube.com").success
+    assert rec.calls == [["open", "https://youtube.com"]]
+
+
+def test_open_document_by_name(monkeypatch, on_mac, tmp_path):
+    doc = tmp_path / "relatorio vendas.pdf"
+    doc.write_text("x")
+    rec = _Recorder([(1, ""), (0, ""), (0, f"{doc}\n"), (0, "")])
+    monkeypatch.setattr(mac_control, "_run", rec)
+    result = MacOpenTool().execute(target="relatorio vendas")
+    assert result.success
+    assert str(doc) in result.content
+    assert rec.calls[-1] == ["open", str(doc)]
+
+
+def test_nothing_found_is_reported_as_failure(monkeypatch, on_mac):
+    rec = _Recorder([(1, ""), (0, ""), (0, "")])
+    monkeypatch.setattr(mac_control, "_run", rec)
+    result = MacOpenTool().execute(target="coisa inexistente")
+    assert not result.success
+    assert "Nada foi aberto" in result.content
+
+
+def test_close_app(monkeypatch, on_mac):
+    rec = _Recorder([(0, "true\n"), (0, "")])
+    monkeypatch.setattr(mac_control, "_run", rec)
+    result = MacCloseAppTool().execute(app="calculadora")
+    assert result.success
+    assert rec.calls[-1] == ["osascript", "-e", 'tell application "Calculator" to quit']
+
+
+def test_refuses_off_mac(monkeypatch):
+    monkeypatch.setattr(sys, "platform", "linux")
+    assert not MacOpenTool().execute(target="Notas").success

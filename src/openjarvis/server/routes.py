@@ -291,6 +291,19 @@ async def chat_completions(request_body: ChatCompletionRequest, request: Request
                 exc_info=True,
             )
 
+    # Short, unambiguous Mac commands ("abra o navegador") run at once,
+    # without the model, so they are instant and never claimed falsely.
+    if use_server_agent and request_body.messages and request_body.messages[-1].role == "user":
+        quick = _quick_action_for(agent, request_body.messages[-1].content or "")
+        if quick is not None:
+            return await _handle_quick_action(
+                quick,
+                model,
+                request_body,
+                bus=getattr(request.app.state, "bus", None),
+                memory_service=getattr(request.app.state, "memory_service", None),
+            )
+
     if request_body.stream:
         # When the client passes `tools`, stream the model's raw
         # OpenAI-compat function-calling decision directly from the engine
@@ -701,6 +714,72 @@ def _get_agent_model_lock(agent: Any) -> threading.Lock:
             lock = threading.Lock()
             _agent_model_locks[agent_id] = lock
         return lock
+
+
+def _agent_tool(agent, name: str):
+    for tool in getattr(agent, "_tools", None) or []:
+        try:
+            if tool.spec.name == name:
+                return tool
+        except Exception:
+            continue
+    return None
+
+
+def _quick_action_for(agent, text: str):
+    """(action, tool) for a quick Mac command the agent is allowed to run."""
+    from openjarvis.server.quick_actions import match_quick_action
+
+    action = match_quick_action(text)
+    if action is None:
+        return None
+    tool = _agent_tool(agent, action.tool)
+    if tool is None:
+        return None
+    return action, tool
+
+
+async def _handle_quick_action(quick, model: str, req: ChatCompletionRequest, *, bus=None, memory_service=None):
+    """Answer a quick Mac action in the same shape as an agent reply."""
+    from openjarvis.core.events import EventType
+    from openjarvis.server.quick_actions import run_quick_action
+
+    action, tool = quick
+    if bus is not None:
+        bus.publish(EventType.AGENT_TURN_START, {"agent": "jarvis_quick_action", "input": req.messages[-1].content})
+    _ok, content = await asyncio.to_thread(run_quick_action, action, bus, tool)
+    if bus is not None:
+        bus.publish(EventType.AGENT_TURN_END, {"agent": "jarvis_quick_action", "content": content})
+    _record_completed_exchange(
+        memory_service,
+        req.messages[-1].content or "",
+        content,
+        bus=bus,
+        source="server.chat.quick_action",
+    )
+    if not req.stream:
+        return ChatCompletionResponse(
+            model=model,
+            choices=[Choice(message=ChoiceMessage(role="assistant", content=content), finish_reason="stop")],
+            usage=UsageInfo(prompt_tokens=0, completion_tokens=0, total_tokens=0),
+        )
+
+    chunk_id = f"chatcmpl-{uuid.uuid4().hex[:12]}"
+
+    async def generate():
+        for chunk in (
+            ChatCompletionChunk(id=chunk_id, model=model, choices=[StreamChoice(delta=DeltaMessage(role="assistant"))]),
+            ChatCompletionChunk(id=chunk_id, model=model, choices=[StreamChoice(delta=DeltaMessage(content=content))]),
+            ChatCompletionChunk(id=chunk_id, model=model, choices=[StreamChoice(delta=DeltaMessage(), finish_reason="stop")]),
+        ):
+            yield f"data: {chunk.model_dump_json()}\n\n"
+        yield "data: [DONE]\n\n"
+
+    return StreamingResponse(
+        generate(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "Connection": "keep-alive"},
+    )
 
 
 def _handle_agent(

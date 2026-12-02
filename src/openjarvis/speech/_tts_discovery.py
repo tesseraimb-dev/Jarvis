@@ -25,7 +25,7 @@ TTS_BACKEND_ORDER = ("kokoro", "openai_tts", "cartesia", "elevenlabs")
 # use that backend's own default rather than passing an unrecognized ID through.
 BACKEND_DEFAULT_VOICE = {
     "kokoro": "bm_george",  # British male
-    "zonos": "jarvis",  # voice cloned with consent, see speech/zonos_tts.py
+    "piper": "pt_BR-faber-medium",  # Brazilian Portuguese, CC0 dataset
     "openai_tts": "onyx",  # deepest OpenAI preset
     "cartesia": "",  # no safe static default; let Cartesia choose
     "elevenlabs": _ELEVENLABS_VOICE_ID,

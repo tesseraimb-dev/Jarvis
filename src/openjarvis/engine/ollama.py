@@ -579,6 +579,10 @@ class OllamaEngine(AsyncHTTPEngineMixin, InferenceEngine):
                 json={
                     "model": model,
                     "keep_alive": _keep_alive_value(_default_keep_alive()),
+                    # Same context size as chat requests: a model loaded with
+                    # Ollama's smaller default is not reloaded later, which
+                    # would cut long conversations short.
+                    "options": {"num_ctx": _default_num_ctx()},
                 },
                 timeout=300.0,
             )

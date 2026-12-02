@@ -846,6 +846,12 @@ def _handle_agent(
         finally:
             agent._model = original_model
 
+    from openjarvis.server.quick_actions import guard_unperformed_claim
+
+    # Small local models sometimes say they opened something without calling
+    # the tool; never pass that on as done.
+    result.content = guard_unperformed_claim(result.content, result.tool_results)
+
     usage = UsageInfo(
         prompt_tokens=result.metadata.get("prompt_tokens", 0),
         completion_tokens=result.metadata.get("completion_tokens", 0),

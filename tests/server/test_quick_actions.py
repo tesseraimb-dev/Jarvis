@@ -16,6 +16,8 @@ from openjarvis.server.quick_actions import QuickAction, match_quick_action, rep
         ("pode abrir o Spotify, por favor?", "mac_open", "o Spotify"),
         ("feche a Calculadora", "mac_close_app", "a Calculadora"),
         ("Encerre o Safari agora", "mac_close_app", "o Safari"),
+        ("Abra a pasta Downloads e depois me diga o que fez", "mac_open", "a pasta Downloads"),
+        ("abra o site do g1 e me avise quando abrir", "mac_open", "o site do g1"),
     ],
 )
 def test_matches_simple_commands(text, tool, target):
@@ -90,3 +92,15 @@ def test_chat_route_runs_quick_action_without_the_model(monkeypatch):
     assert calls == [{"target": "a calculadora"}]
     engine.generate.assert_not_called()
     assert mac_control is not None
+
+
+def test_guard_replaces_claims_no_tool_performed():
+    from types import SimpleNamespace
+
+    from openjarvis.server.quick_actions import HONEST_FALLBACK, guard_unperformed_claim
+
+    searched = [SimpleNamespace(tool_name="mac_find_files", success=True)]
+    opened = [SimpleNamespace(tool_name="mac_open", success=True)]
+    assert guard_unperformed_claim("A pasta Downloads foi aberta.", searched) == HONEST_FALLBACK
+    assert guard_unperformed_claim("A pasta Downloads foi aberta.", opened) == "A pasta Downloads foi aberta."
+    assert guard_unperformed_claim("A capital da Itália é Roma.", []) == "A capital da Itália é Roma."

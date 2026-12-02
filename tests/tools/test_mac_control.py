@@ -110,3 +110,20 @@ def test_close_app(monkeypatch, on_mac):
 def test_refuses_off_mac(monkeypatch):
     monkeypatch.setattr(sys, "platform", "linux")
     assert not MacOpenTool().execute(target="Notas").success
+
+
+def test_open_home_folder_by_portuguese_name(monkeypatch, on_mac, tmp_path):
+    (tmp_path / "Downloads").mkdir()
+    monkeypatch.setattr(mac_control.Path, "home", classmethod(lambda cls: tmp_path))
+    rec = _Recorder([(0, "")])
+    monkeypatch.setattr(mac_control, "_run", rec)
+    result = MacOpenTool().execute(target="a pasta Downloads")
+    assert result.success
+    assert rec.calls == [["open", str(tmp_path / "Downloads")]]
+
+
+def test_fotos_still_means_the_photos_app(monkeypatch, on_mac):
+    rec = _Recorder([(0, "")])
+    monkeypatch.setattr(mac_control, "_run", rec)
+    assert MacOpenTool().execute(target="Fotos").success
+    assert rec.calls == [["open", "-a", "Photos"]]

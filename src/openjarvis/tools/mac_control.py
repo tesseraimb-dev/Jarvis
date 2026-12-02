@@ -74,6 +74,31 @@ APP_ALIASES = {
     "captura de tela": "Screenshot",
 }
 
+# Standard folders of the home directory, by their Portuguese names too.
+HOME_FOLDERS = {
+    "downloads": "Downloads",
+    "transferencias": "Downloads",
+    "documentos": "Documents",
+    "documents": "Documents",
+    "mesa": "Desktop",
+    "area de trabalho": "Desktop",
+    "desktop": "Desktop",
+    "imagens": "Pictures",
+    "fotos": "Pictures",
+    "pictures": "Pictures",
+    "musicas": "Music",
+    "music": "Music",
+    "filmes": "Movies",
+    "videos": "Movies",
+    "movies": "Movies",
+    "aplicativos": "/Applications",
+    "applications": "/Applications",
+    "projetos": "Projetos",
+    "pasta pessoal": "",
+    "inicio": "",
+    "home": "",
+}
+
 _URL_RE = re.compile(
     r"^(https?://\S+|www\.\S+|[a-z0-9-]+(\.[a-z0-9-]+)*\.(com|br|org|net|io|dev|ai|gov|edu|app|me|tv)(/\S*)?)$",
     re.IGNORECASE,
@@ -242,6 +267,17 @@ class MacOpenTool(BaseTool):
             if res.returncode == 0:
                 return _ok("mac_open", f"Site aberto: {url}")
             return _fail("mac_open", f"Não consegui abrir {url}: {res.stderr.strip()}")
+
+        folder_key = _plain(re.sub(r"^(?:a\s+)?pasta\s+(?:d[aeo]s?\s+)?", "", raw.strip(), flags=re.IGNORECASE))
+        folder_key = _plain(_clean_target(folder_key)) if folder_key else folder_key
+        is_folder_request = bool(re.match(r"^(?:a\s+)?pasta\b", raw.strip(), re.IGNORECASE))
+        if folder_key in HOME_FOLDERS and (is_folder_request or folder_key not in APP_ALIASES):
+            sub = HOME_FOLDERS[folder_key]
+            folder = Path(sub) if sub.startswith("/") else Path.home() / sub
+            if folder.exists():
+                res = _run(["open", *app_args, str(folder)])
+                if res.returncode == 0:
+                    return _ok("mac_open", f"Pasta aberta: {folder}")
 
         path = Path(os.path.expanduser(target))
         if target.startswith(("/", "~")) and path.exists():

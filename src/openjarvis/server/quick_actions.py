@@ -22,6 +22,12 @@ _SUFFIX = r"\s*(?:,?\s*(?:por favor|pfv|agora|pra mim|para mim))?\s*[.!?]*$"
 _OPEN_RE = re.compile(_PREFIX + rf"(?:{_OPEN})\s+(?P<target>.+?)" + _SUFFIX, re.IGNORECASE)
 _CLOSE_RE = re.compile(_PREFIX + rf"(?:{_CLOSE})\s+(?P<target>.+?)" + _SUFFIX, re.IGNORECASE)
 
+_CONFIRM_TAIL = re.compile(
+    r"\s*,?\s*e\s+(?:depois\s+|ent[aã]o\s+)?(?:me\s+)?(?:avis[ae]|di[gz][ae]?|confirm[ae]|fal[ae])"
+    r"(?:\s+(?:quando|se|o que|que)\b.*)?\s*[.!?]*$",
+    re.IGNORECASE,
+)
+
 # Requests that need understanding, not a single action.
 _COMPLEX = re.compile(
     r"\b(e (?:me|depois|ent[aã]o|tamb[eé]m|resum|l[eê]|escrev|envi|mand|procur|pesquis)|resum|traduz|explic|"
@@ -41,6 +47,9 @@ def match_quick_action(text: str) -> Optional[QuickAction]:
     # Drop a trailing instruction block such as the voice service's
     # "[Pedido feito por voz ...]" hint.
     text = re.split(r"\n\s*\n\s*\[", text or "", maxsplit=1)[0].strip()
+    # "... e me avise quando abrir" / "... e depois me diga o que fez" only ask
+    # for the confirmation the quick reply already gives.
+    text = _CONFIRM_TAIL.sub("", text).strip()
     if not text or len(text) > 120 or "\n" in text or _COMPLEX.search(text):
         return None
     for regex, tool, key in ((_CLOSE_RE, "mac_close_app", "app"), (_OPEN_RE, "mac_open", "target")):
@@ -105,4 +114,26 @@ def reply_for(action: QuickAction, ok: bool, content: str) -> str:
     return f"Pronto, abri {spoken}." if spoken else "Pronto."
 
 
-__all__ = ["QuickAction", "match_quick_action", "reply_for", "run_quick_action"]
+_CLAIM = re.compile(
+    r"\b(abri|abert[oa]s?|fechei|fechad[oa]s?|iniciei|executei|encerrei)\b",
+    re.IGNORECASE,
+)
+_ACTION_TOOLS = frozenset({"mac_open", "mac_close_app", "shell_exec"})
+HONEST_FALLBACK = (
+    "Não consegui confirmar que essa ação foi feita. Tente de forma direta, "
+    "por exemplo: \"abra a pasta Downloads\"."
+)
+
+
+def guard_unperformed_claim(reply: str, tool_results) -> str:
+    """Replace a reply that claims an action no tool performed in this turn."""
+    if not reply or not _CLAIM.search(reply):
+        return reply
+    for result in tool_results or []:
+        if getattr(result, "tool_name", "") in _ACTION_TOOLS and getattr(result, "success", False):
+            return reply
+    return HONEST_FALLBACK
+
+
+__all__ = [
+    "guard_unperformed_claim","QuickAction", "match_quick_action", "reply_for", "run_quick_action"]

@@ -35,6 +35,23 @@ caso ele responde direto, sem o "À disposição.".
 Ele lembra o contexto dos últimos minutos, então dá para continuar com
 *"Jarvis, e em Londres?"*.
 
+### Ações no Mac
+
+Peça por voz ou digitando:
+
+* **Abrir:** *"abra o navegador"*, *"abra a calculadora"*, *"abra youtube.com"*,
+  *"abra o site do g1"*, *"abra a pasta Downloads"*, *"abra o relatório de vendas"*
+  (procura o documento pelo nome e abre o mais recente).
+* **Fechar:** *"feche o Safari"*, *"feche a calculadora"*.
+* **Procurar:** *"procure arquivos com contrato no nome"*.
+* **Outras:** pedidos mais livres (volume, AppleScript, comandos) passam pelo
+  modelo, que usa o Terminal.
+
+Pedidos curtos de abrir ou fechar são executados **na hora**, sem passar pelo
+modelo. Pedidos compostos (*"abra o relatório e me resuma"*) vão para o modelo.
+O JARVIS só diz que fez algo depois de a ação ter funcionado. Se falhar, ele
+avisa.
+
 ### Digitar
 
 Use a barra de comando embaixo da esfera. A resposta usa o mesmo modelo e as

@@ -89,20 +89,18 @@ def run_quick_action(action: QuickAction, bus=None, tool=None) -> tuple[bool, st
 
 
 def reply_for(action: QuickAction, ok: bool, content: str) -> str:
+    """A short pt-BR reply that repeats what the user asked for."""
     if not ok:
         return content
     first = content.splitlines()[0]
+    spoken = str(next(iter(action.params.values()), "")).strip()
     if action.tool == "mac_close_app":
-        return first.replace("Aplicativo fechado:", "Pronto, fechei o").rstrip(".") + "."
-    for prefix, spoken in (
-        ("Aplicativo aberto:", "Pronto, abri o"),
-        ("Site aberto:", "Pronto, abri o site"),
-        ("Documento aberto:", "Pronto, abri o documento"),
-        ("Aberto:", "Pronto, abri"),
-    ):
-        if first.startswith(prefix):
-            return f"{spoken}{first[len(prefix):].rstrip('.')}."
-    return first
+        if first.endswith("já estava fechado."):
+            return first
+        return f"Pronto, fechei {spoken}." if spoken else "Pronto, fechei."
+    if first.startswith("Documento aberto:"):
+        return f"Pronto, abri o documento {first.split(':', 1)[1].strip().rsplit('/', 1)[-1]}."
+    return f"Pronto, abri {spoken}." if spoken else "Pronto."
 
 
 __all__ = ["QuickAction", "match_quick_action", "reply_for", "run_quick_action"]

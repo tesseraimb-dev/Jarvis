@@ -49,9 +49,10 @@ def test_voice_hint_is_ignored():
 
 
 def test_replies():
-    assert reply_for(QuickAction("mac_open", {}), True, "Aplicativo aberto: Calculator") == "Pronto, abri o Calculator."
-    assert reply_for(QuickAction("mac_close_app", {}), True, "Aplicativo fechado: Safari") == "Pronto, fechei o Safari."
-    assert reply_for(QuickAction("mac_open", {}), False, "Não encontrei.") == "Não encontrei."
+    assert reply_for(QuickAction("mac_open", {"target": "a calculadora"}), True, "Aplicativo aberto: Calculator") == "Pronto, abri a calculadora."
+    assert reply_for(QuickAction("mac_close_app", {"app": "o Safari"}), True, "Aplicativo fechado: Safari") == "Pronto, fechei o Safari."
+    assert reply_for(QuickAction("mac_open", {"target": "relatorio"}), True, "Documento aberto: /Users/x/relatorio.pdf") == "Pronto, abri o documento relatorio.pdf."
+    assert reply_for(QuickAction("mac_open", {"target": "x"}), False, "Não encontrei.") == "Não encontrei."
 
 
 def test_chat_route_runs_quick_action_without_the_model(monkeypatch):
@@ -85,7 +86,7 @@ def test_chat_route_runs_quick_action_without_the_model(monkeypatch):
         json={"model": "m", "messages": [{"role": "user", "content": "Abra a calculadora"}]},
     )
     assert resp.status_code == 200
-    assert resp.json()["choices"][0]["message"]["content"] == "Pronto, abri o Calculator."
+    assert resp.json()["choices"][0]["message"]["content"] == "Pronto, abri a calculadora."
     assert calls == [{"target": "a calculadora"}]
     engine.generate.assert_not_called()
     assert mac_control is not None

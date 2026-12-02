@@ -3478,6 +3478,10 @@ pub fn run() {
                 }
             }
 
+            // The voice service hears through this app's microphone
+            // permission, so ask for it here where macOS can show the prompt.
+            jarvis_desktop::request_microphone_for_voice(voice_setup_ref.clone());
+
             // Start the JARVIS voice service once the API server answers,
             // whether this app started it or it was already running.
             {

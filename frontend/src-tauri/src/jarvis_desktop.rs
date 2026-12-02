@@ -196,6 +196,68 @@ pub fn idle_seconds() -> Option<f64> {
 }
 
 // ---------------------------------------------------------------------------
+// Microphone permission
+// ---------------------------------------------------------------------------
+
+/// macOS gives the microphone to the voice service through this app. A
+/// background child process cannot show the permission prompt, so it only
+/// receives silence until the app itself asks. The app asks at startup when
+/// macOS has not decided yet, and restarts the voice service once allowed.
+#[cfg(target_os = "macos")]
+pub mod microphone {
+    use objc::runtime::Object;
+    use objc::{class, msg_send, sel, sel_impl};
+
+    #[link(name = "AVFoundation", kind = "framework")]
+    extern "C" {
+        static AVMediaTypeAudio: *const Object;
+    }
+
+    /// 0 not determined, 1 restricted, 2 denied, 3 authorized.
+    pub fn status() -> isize {
+        unsafe { msg_send![class!(AVCaptureDevice), authorizationStatusForMediaType: AVMediaTypeAudio] }
+    }
+
+    /// Show the system prompt; `done` runs with the answer.
+    pub fn request(done: impl Fn(bool) + 'static) {
+        let block = block2::RcBlock::new(move |granted: bool| done(granted));
+        let ptr = &*block as *const block2::Block<dyn Fn(bool)> as *const std::ffi::c_void;
+        unsafe {
+            let _: () = msg_send![
+                class!(AVCaptureDevice),
+                requestAccessForMediaType: AVMediaTypeAudio
+                completionHandler: ptr
+            ];
+        }
+    }
+}
+
+/// Ask for the microphone if macOS has not decided yet, then restart the
+/// voice service so it opens the microphone with the new permission.
+pub fn request_microphone_for_voice(voice: SharedVoice) {
+    #[cfg(target_os = "macos")]
+    {
+        if microphone::status() != 0 {
+            return;
+        }
+        microphone::request(move |granted| {
+            if !granted {
+                return;
+            }
+            let voice = voice.clone();
+            tauri::async_runtime::spawn(async move {
+                stop_voice_service(&voice).await;
+                ensure_voice_service(&voice).await;
+            });
+        });
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = voice;
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Commands
 // ---------------------------------------------------------------------------
 

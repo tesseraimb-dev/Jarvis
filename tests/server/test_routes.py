@@ -1347,7 +1347,11 @@ class TestIdentityPromptInjection:
         system_messages = [m for m in messages if m.role == Role.SYSTEM]
         assert len(system_messages) == 1
         assert system_messages[0].content.count("You are OpenJarvis.") == 1
-        assert "favorite color is blue" in system_messages[0].content
+        # Retrieved memory travels with the user's turn so the system prompt
+        # stays identical between requests (server/stable_prompt.py).
+        assert "favorite color is blue" not in system_messages[0].content
+        assert "favorite color is blue" in messages[-1].content
+        assert messages[-1].content.endswith("What is my color?")
 
     def test_direct_injects_soul_persona_when_present(self, tmp_path):
         """Regression: /v1/chat/completions previously injected only the bare

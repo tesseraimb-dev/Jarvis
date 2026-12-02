@@ -50,12 +50,16 @@ class SystemPromptBuilder:
             self._skill_few_shot = list(skill_few_shot or [])
         self._frozen_prefix: Optional[str] = None
         self._frozen_sections: Optional[list[PromptSection]] = None
+        # When True, build() leaves the current time out so the system prompt
+        # stays byte-identical between requests; the caller sends the time
+        # with the user's turn instead (see server/stable_prompt.py).
+        self.defer_current_time = False
 
     def build(self) -> str:
         if self._frozen_prefix is None:
             self._frozen_prefix = self._build_frozen_prefix()
         parts = [self._frozen_prefix]
-        time_section = self.current_time_section()
+        time_section = "" if self.defer_current_time else self.current_time_section()
         if time_section:
             parts.append(f"\n\n{time_section}" if self._frozen_prefix else time_section)
         if self._session_context:

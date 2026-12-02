@@ -500,11 +500,16 @@ def serve(
                 ):
                     from openjarvis.prompt.builder import SystemPromptBuilder
 
-                    agent_kwargs["prompt_builder"] = SystemPromptBuilder(
+                    served_builder = SystemPromptBuilder(
                         agent_template=config.agent.default_system_prompt or "",
                         memory_files_config=config.memory_files,
                         system_prompt_config=config.system_prompt,
                     )
+                    # The chat route sends the time with each user turn so the
+                    # system prompt, and the engine's prompt cache, stay valid
+                    # across turns (server/stable_prompt.py).
+                    served_builder.defer_current_time = True
+                    agent_kwargs["prompt_builder"] = served_builder
 
                 # The HTTP chat path has no way to ask the user, so tools marked
                 # ``requires_confirmation`` (shell_exec, git_commit, agent_kill)

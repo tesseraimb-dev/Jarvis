@@ -168,6 +168,7 @@ async def chat_completions(request_body: ChatCompletionRequest, request: Request
     )
 
     # Inject memory context into messages before dispatching
+    memory_note = ""
     config = getattr(request.app.state, "config", None)
     memory_backend = getattr(request.app.state, "memory_backend", None)
     if (
@@ -208,6 +209,21 @@ async def chat_completions(request_body: ChatCompletionRequest, request: Request
                     config=ctx_cfg,
                     facts=facts,
                 )
+                if use_server_agent:
+                    # Send retrieved memory with the user's turn, not in the
+                    # system message, so the prompt prefix stays cacheable.
+                    memory_note = "\n\n".join(
+                        m.text
+                        for m in enriched
+                        if m.role == Role.SYSTEM and m.metadata.get("memory_context")
+                    )
+                    enriched = [
+                        m
+                        for m in enriched
+                        if not (
+                            m.role == Role.SYSTEM and m.metadata.get("memory_context")
+                        )
+                    ]
                 # Rebuild after identity/context merging so downstream engine
                 # adapters always receive exactly one system message.
                 from openjarvis.server.models import ChatMessage
@@ -303,6 +319,7 @@ async def chat_completions(request_body: ChatCompletionRequest, request: Request
                 model,
                 request_body,
                 complexity_info,
+                memory_note=memory_note,
                 trace_store=getattr(request.app.state, "trace_store", None),
                 bus=getattr(request.app.state, "bus", None),
                 memory_service=getattr(request.app.state, "memory_service", None),
@@ -345,6 +362,7 @@ async def chat_completions(request_body: ChatCompletionRequest, request: Request
             model,
             request_body,
             complexity_info,
+            memory_note=memory_note,
             trace_store=getattr(request.app.state, "trace_store", None),
             bus=getattr(request.app.state, "bus", None),
         )
@@ -691,6 +709,7 @@ def _handle_agent(
     req: ChatCompletionRequest,
     complexity_info=None,
     *,
+    memory_note: str = "",
     trace_store=None,
     bus=None,
 ) -> ChatCompletionResponse:
@@ -706,14 +725,28 @@ def _handle_agent(
     from openjarvis.agents._stubs import AgentContext
 
     # Build context from prior messages
+    from openjarvis.server.stable_prompt import TURN_MEMO, compose_turn, time_note
+
     ctx = AgentContext()
     if len(req.messages) > 1:
         prior = _to_messages(req.messages[:-1])
         for m in prior:
+            if m.role == Role.USER and m.content:
+                # Restore the exact text this turn was sent with, so the
+                # history matches what the engine has cached.
+                restored = TURN_MEMO.restore(m.content)
+                if restored is not m.content:
+                    m = replace(m, content=restored)
             ctx.conversation.add(m)
 
-    # Last message is the input
+    # Last message is the input. The current time and retrieved memory travel
+    # with it instead of in the system prompt (server/stable_prompt.py).
     input_text = req.messages[-1].content if req.messages else ""
+    if input_text and req.messages[-1].role == "user":
+        note = "\n\n".join(part for part in (time_note(agent), memory_note) if part)
+        sent = compose_turn(note, input_text)
+        TURN_MEMO.remember(input_text, sent)
+        input_text = sent
 
     # Override agent model for this request if the caller specified one.
     # Locked for the full override-run-restore cycle (#759): only the
@@ -774,6 +807,7 @@ async def _handle_agent_stream(
     req: ChatCompletionRequest,
     complexity_info=None,
     *,
+    memory_note: str = "",
     trace_store=None,
     bus=None,
     memory_service=None,
@@ -811,6 +845,7 @@ async def _handle_agent_stream(
                 model,
                 req,
                 complexity_info,
+                memory_note=memory_note,
                 trace_store=trace_store,
                 bus=bus,
             )

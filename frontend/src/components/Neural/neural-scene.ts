@@ -20,6 +20,10 @@ export interface NeuralSceneOptions {
   fill?: number;
   /** Calmer, slower look for rest mode. */
   ambient?: boolean;
+  /** Device pixel ratio cap (default min(devicePixelRatio, 2)). */
+  pixelRatio?: number;
+  /** MSAA (default true). */
+  antialias?: boolean;
 }
 
 interface StateParams {
@@ -368,8 +372,15 @@ export class NeuralScene {
     this.ambient = !!options.ambient;
     const particles = options.particles ?? defaultParticleCount();
 
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    const antialias = options.antialias ?? true;
+    this.renderer = new THREE.WebGLRenderer({
+      antialias,
+      alpha: true,
+      // The light profile prefers the integrated/low-power path so the model
+      // keeps most of the GPU.
+      powerPreference: antialias ? 'high-performance' : 'low-power',
+    });
+    this.renderer.setPixelRatio(options.pixelRatio ?? Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.setClearColor(0x000000, 0);
     this.renderer.domElement.style.display = 'block';
     this.renderer.domElement.setAttribute('aria-hidden', 'true');

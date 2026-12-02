@@ -93,6 +93,8 @@ Em **Ajustes → JARVIS**:
   ouvindo. Clique no ícone do Dock ou use **Mostrar / Ocultar** na barra de
   menus para voltar, e **Sair do Jarvis** para encerrar de vez.
 * **Iniciar o serviço de voz com o app.**
+* **Modo leve** (ligado por padrão): esfera mais simples, que deixa o
+  processador gráfico livre para o modelo. Veja a seção 4.1.
 * **Modo descanso** e o tempo até entrar nele (2 a 60 minutos).
 
 ### Ajustar a sensibilidade
@@ -125,6 +127,27 @@ O app OpenJarvis supervisiona o serviço de voz:
 
 Para o JARVIS estar disponível ao ligar o Mac, ative **Ajustes → JARVIS →
 Iniciar com o macOS** e **Continuar rodando ao fechar a janela**.
+
+### 4.1 Desempenho (versão leve)
+
+Em notebooks, o modelo e a esfera dividem o mesmo processador gráfico. Para as
+respostas não travarem:
+
+* **Modo leve** (Ajustes → JARVIS): 2.200 partículas em vez de 6.000, resolução
+  normal em vez de Retina, 30 quadros por segundo, 20 enquanto o modelo pensa e
+  8 com a janela em segundo plano. Desligue para a esfera completa.
+* **Modelo sempre pronto:** o servidor carrega o modelo ao iniciar e pede ao
+  Ollama para mantê-lo na memória por 30 minutos depois de cada uso (o padrão do
+  Ollama era 5). Para mudar, defina `JARVIS_KEEP_ALIVE` antes de iniciar o
+  servidor: `-1` mantém sempre, `10m` dez minutos, `0` descarrega na hora.
+  `JARVIS_WARM_UP=0` desliga o carregamento inicial.
+* **Conversas:** o histórico fica na memória e é salvo em segundo plano, no
+  máximo a cada 0,8 s, e não mais a cada palavra recebida. Só a mensagem que
+  está chegando é redesenhada.
+
+Se ainda estiver lento, o próximo passo é o tamanho do modelo: `qwen3.5:9b`
+ocupa cerca de 7 GB de memória. Em Ajustes dá para trocar por `qwen3.5:4b`,
+que responde bem mais rápido em um MacBook Air.
 
 ### Pelo Terminal (avançado)
 

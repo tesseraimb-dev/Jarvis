@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { isTauri } from '../../lib/api';
 import { startPresence, usePresenceStore } from '../../lib/jarvis-presence';
+import { usePerformanceStore } from '../../lib/jarvis-performance';
 import { loadRestSettings, saveRestSettings, type RestSettings } from '../../lib/rest-mode';
 
 interface DesktopPrefs {
@@ -54,6 +55,8 @@ export function JarvisSettings() {
   const [autostart, setAutostart] = useState<boolean | null>(null);
   const [rest, setRest] = useState<RestSettings>(() => loadRestSettings());
   const [error, setError] = useState('');
+  const lightMode = usePerformanceStore((s) => s.lightMode);
+  const setLightMode = usePerformanceStore((s) => s.setLightMode);
 
   useEffect(() => startPresence(), []);
 
@@ -145,6 +148,10 @@ export function JarvisSettings() {
           </Row>
         </>
       )}
+
+      <Row label="Modo leve" description="Esfera com menos partículas e menos quadros por segundo, para deixar o processador gráfico livre para o modelo. Recomendado em notebooks.">
+        <Switch label="Modo leve" on={lightMode} onChange={setLightMode} />
+      </Row>
 
       <Row label="Modo descanso" description="Tela cheia com o núcleo quando o Mac fica ocioso. Não impede o bloqueio nem o repouso da tela.">
         <Switch label="Modo descanso" on={rest.enabled} onChange={(v) => updateRest({ enabled: v })} />

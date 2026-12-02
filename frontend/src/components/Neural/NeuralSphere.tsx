@@ -1,6 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
 import type { VisualState } from '../../lib/jarvis-presence';
 import { NeuralScene, webglAvailable } from './neural-scene';
+import { sceneFps, sceneQuality, usePerformanceStore } from '../../lib/jarvis-performance';
+
+/** Whether this window has focus (the sphere slows down in the background). */
+function useWindowFocused(): boolean {
+  const [focused, setFocused] = useState(() => (typeof document === 'undefined' ? true : document.hasFocus()));
+  useEffect(() => {
+    const on = () => setFocused(true);
+    const off = () => setFocused(false);
+    window.addEventListener('focus', on);
+    window.addEventListener('blur', off);
+    return () => {
+      window.removeEventListener('focus', on);
+      window.removeEventListener('blur', off);
+    };
+  }, []);
+  return focused;
+}
 
 interface NeuralSphereProps {
   state: VisualState;
@@ -18,6 +35,11 @@ export function NeuralSphere({ state, levelSource, ambient, maxFps, fill, classN
   const sceneRef = useRef<NeuralScene | null>(null);
   const levelRef = useRef(levelSource);
   const [supported] = useState(() => (typeof document === 'undefined' ? false : webglAvailable()));
+  const lightMode = usePerformanceStore((s) => s.lightMode);
+  const focused = useWindowFocused();
+  const fps = Math.min(maxFps ?? Infinity, sceneFps({ lightMode, state, focused, ambient }));
+  const fpsRef = useRef(fps);
+  fpsRef.current = fps;
 
   levelRef.current = levelSource;
 
@@ -26,35 +48,34 @@ export function NeuralSphere({ state, levelSource, ambient, maxFps, fill, classN
     if (!host || !supported) return;
     let scene: NeuralScene;
     try {
-      scene = new NeuralScene(host, { ambient, maxFps, fill });
+      const quality = sceneQuality(lightMode, window.devicePixelRatio);
+      scene = new NeuralScene(host, { ambient, maxFps: fpsRef.current, fill, ...quality });
     } catch {
       return;
     }
     sceneRef.current = scene;
     scene.start();
-    let raf = 0;
-    const pump = () => {
-      raf = requestAnimationFrame(pump);
+    // Voice loudness is sampled at a modest rate; the scene eases it per frame.
+    const timer = window.setInterval(() => {
       const read = levelRef.current;
       scene.setLevel(read ? read() : 0);
-    };
-    raf = requestAnimationFrame(pump);
+    }, 33);
     return () => {
-      cancelAnimationFrame(raf);
+      window.clearInterval(timer);
       scene.dispose();
       sceneRef.current = null;
     };
     // The scene is built once; state and FPS are pushed below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [supported, ambient, fill]);
+  }, [supported, ambient, fill, lightMode]);
 
   useEffect(() => {
     sceneRef.current?.setState(state);
   }, [state]);
 
   useEffect(() => {
-    if (maxFps) sceneRef.current?.setMaxFps(maxFps);
-  }, [maxFps]);
+    sceneRef.current?.setMaxFps(fps);
+  }, [fps]);
 
   return (
     <div ref={hostRef} className={className} style={{ position: 'absolute', inset: 0 }}>

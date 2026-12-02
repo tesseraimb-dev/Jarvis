@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { memo, useState, useMemo } from 'react';
 import ReactMarkdown from 'react-markdown';
 import rehypeHighlight from 'rehype-highlight';
 import rehypeKatex from 'rehype-katex';
@@ -109,7 +109,7 @@ function CopyMessageButton({ content }: { content: string }) {
   );
 }
 
-export function MessageBubble({ message, isLive = false }: Props) {
+function MessageBubbleView({ message, isLive = false }: Props) {
   const isUser = message.role === 'user';
 
   const cleanContent = useMemo(() => stripThinkTags(message.content), [message.content]);
@@ -204,3 +204,7 @@ export function MessageBubble({ message, isLive = false }: Props) {
     </div>
   );
 }
+
+// Earlier messages keep their object identity while a reply streams, so
+// only the live bubble re-renders its markdown on each token.
+export const MessageBubble = memo(MessageBubbleView);

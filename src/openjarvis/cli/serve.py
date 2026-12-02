@@ -187,6 +187,32 @@ def _resolve_server_model(
     return available[0] if available else ""
 
 
+def _warm_up_model(engine: object, model_name: str) -> None:
+    """Load the model into Ollama in the background while the server starts.
+
+    Without this the first message after starting Jarvis also waited for the
+    model to load from disk. Skipped for non-Ollama engines and when
+    ``JARVIS_WARM_UP=0``.
+    """
+    import os
+    import threading
+
+    if os.environ.get("JARVIS_WARM_UP", "1").strip() in {"0", "false", "no"}:
+        return
+    try:
+        from openjarvis.server.routes import _find_ollama_engine
+
+        ollama = _find_ollama_engine(engine)
+    except Exception:
+        return
+    warm = getattr(ollama, "warm_up", None)
+    if warm is None:
+        return
+    threading.Thread(
+        target=warm, args=(model_name,), name="jarvis-warm-up", daemon=True
+    ).start()
+
+
 @click.command()
 @click.option("--host", default=None, help="Bind address (default: config).")
 @click.option(
@@ -374,6 +400,8 @@ def serve(
             "For MLX: start the MLX OpenAI-compatible server on the configured host."
         )
         sys.exit(1)
+
+    _warm_up_model(engine, model_name)
 
     # Set up the memory backend before resolving agent and channel tools so
     # storage/retrieval tools receive a live backend. ``context_from_memory``

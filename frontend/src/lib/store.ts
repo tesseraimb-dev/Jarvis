@@ -52,7 +52,21 @@ function generateId(): string {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 }
 
+// Conversations are kept in memory and written to localStorage in the
+// background. Reading and re-serializing the whole history on every streamed
+// token froze the UI once the history grew, so streaming updates only mark the
+// store dirty and a timer writes it at most once per SAVE_DELAY_MS.
+const SAVE_DELAY_MS = 800;
+let conversationCache: ConversationStore | null = null;
+let saveTimer: ReturnType<typeof setTimeout> | null = null;
+
 function loadConversations(): ConversationStore {
+  if (conversationCache) return conversationCache;
+  conversationCache = readConversations();
+  return conversationCache;
+}
+
+function readConversations(): ConversationStore {
   try {
     const raw = localStorage.getItem(CONVERSATIONS_KEY);
     if (!raw) return { version: 1, conversations: {}, activeId: null };
@@ -87,8 +101,63 @@ function loadConversations(): ConversationStore {
   }
 }
 
-function saveConversations(store: ConversationStore): void {
+function writeConversations(store: ConversationStore): void {
   localStorage.setItem(CONVERSATIONS_KEY, JSON.stringify(store));
+}
+
+function saveConversations(store: ConversationStore): void {
+  conversationCache = store;
+  if (saveTimer) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+  }
+  writeConversations(store);
+}
+
+/** Persist soon, coalescing bursts such as streamed tokens. */
+function scheduleSaveConversations(store: ConversationStore): void {
+  conversationCache = store;
+  if (saveTimer) return;
+  saveTimer = setTimeout(() => {
+    saveTimer = null;
+    try {
+      if (conversationCache) writeConversations(conversationCache);
+    } catch {
+      // storage full or unavailable: the history stays usable in memory
+    }
+  }, SAVE_DELAY_MS);
+}
+
+/** Write any pending conversation changes to localStorage now. */
+export function flushConversations(): void {
+  if (!saveTimer) return;
+  clearTimeout(saveTimer);
+  saveTimer = null;
+  try {
+    if (conversationCache) writeConversations(conversationCache);
+  } catch {
+    // ignore, see scheduleSaveConversations
+  }
+}
+
+/** Forget the in-memory copy so the next read comes from localStorage. */
+function reloadConversationsFromStorage(): ConversationStore {
+  if (saveTimer) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+  }
+  conversationCache = null;
+  return loadConversations();
+}
+
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  window.addEventListener('pagehide', flushConversations);
+  window.addEventListener('beforeunload', flushConversations);
+}
+if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flushConversations();
+  });
 }
 
 export type ThemeMode = 'light' | 'dark' | 'system';
@@ -305,7 +374,8 @@ export const useAppStore = create<AppState>((set, get) => {
     // ── Conversations ───────────────────────────────────────────────
 
     loadConversations: () => {
-      const store = loadConversations();
+      // Called after the history was replaced in localStorage (import, clear).
+      const store = reloadConversationsFromStorage();
       set({
         conversations: Object.values(store.conversations).sort(
           (a, b) => b.updatedAt - a.updatedAt,
@@ -420,11 +490,13 @@ export const useAppStore = create<AppState>((set, get) => {
 
     addMessage: (conversationId: string, message: ChatMessage) => {
       const store = loadConversations();
-      const conv = store.conversations[conversationId];
-      if (!conv) return;
-      conv.messages.push(message);
+      const existing = store.conversations[conversationId];
+      if (!existing) return;
+      // New objects, so memoized list items see the new title and time.
+      const conv = { ...existing, messages: [...existing.messages, message] };
+      store.conversations[conversationId] = conv;
       conv.updatedAt = Date.now();
-      if (message.role === 'user' && conv.title === 'New chat') {
+      if (message.role === 'user' && (conv.title === 'New chat' || conv.title === 'Nova conversa')) {
         conv.title =
           message.content.slice(0, 50) +
           (message.content.length > 50 ? '...' : '');
@@ -453,8 +525,12 @@ export const useAppStore = create<AppState>((set, get) => {
       const store = loadConversations();
       const conv = store.conversations[conversationId];
       if (!conv) return;
-      const lastMsg = conv.messages[conv.messages.length - 1];
-      if (lastMsg && lastMsg.role === 'assistant') {
+      const lastIndex = conv.messages.length - 1;
+      const previous = conv.messages[lastIndex];
+      if (previous && previous.role === 'assistant') {
+        // A new object, so memoized message views notice the change.
+        const lastMsg = { ...previous };
+        conv.messages[lastIndex] = lastMsg;
         lastMsg.content = content;
         if (toolCalls) lastMsg.toolCalls = toolCalls;
         if (usage) lastMsg.usage = usage;
@@ -463,7 +539,7 @@ export const useAppStore = create<AppState>((set, get) => {
         if (researchTraces) lastMsg.researchTraces = researchTraces;
         if (researchSources) lastMsg.researchSources = researchSources;
         conv.updatedAt = Date.now();
-        saveConversations(store);
+        scheduleSaveConversations(store);
         if (get().activeId === conversationId) {
           set({ messages: [...conv.messages] });
         }
@@ -471,6 +547,7 @@ export const useAppStore = create<AppState>((set, get) => {
     },
 
     setStreamState: (partial: Partial<StreamState>) => {
+      if (partial.isStreaming === false) flushConversations();
       set((s) => ({ streamState: { ...s.streamState, ...partial } }));
     },
 

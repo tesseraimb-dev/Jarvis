@@ -83,6 +83,32 @@ def _default_num_ctx() -> int:
         return 16384
 
 
+def _default_keep_alive() -> str:
+    """How long Ollama keeps the model in memory after a request.
+
+    Ollama unloads a model after 5 idle minutes, so the first message after a
+    pause waited for the whole model to load again. JARVIS keeps it for 30
+    minutes by default. Override with ``JARVIS_KEEP_ALIVE`` ("-1" keeps it
+    loaded until Ollama stops, "0" unloads right away).
+    """
+    return os.environ.get("JARVIS_KEEP_ALIVE", "30m").strip() or "30m"
+
+
+def _keep_alive_value(raw: Any) -> Any:
+    text = str(raw).strip()
+    try:
+        return int(text)
+    except ValueError:
+        return text
+
+
+def _apply_keep_alive(payload: Dict[str, Any], kwargs: Dict[str, Any]) -> None:
+    raw = kwargs.get("keep_alive")
+    payload["keep_alive"] = _keep_alive_value(
+        raw if raw is not None else _default_keep_alive()
+    )
+
+
 def _ollama_request_options(
     *,
     temperature: float,
@@ -175,6 +201,7 @@ class OllamaEngine(AsyncHTTPEngineMixin, InferenceEngine):
             payload["think"] = False
         elif kwargs["think"] is not None:
             payload["think"] = kwargs["think"]
+        _apply_keep_alive(payload, kwargs)
         # Pass tools if provided
         tools = kwargs.get("tools")
         if tools:
@@ -298,6 +325,7 @@ class OllamaEngine(AsyncHTTPEngineMixin, InferenceEngine):
             payload["think"] = False
         elif kwargs["think"] is not None:
             payload["think"] = kwargs["think"]
+        _apply_keep_alive(payload, kwargs)
         try:
             # ASYNC streaming: ``httpx.AsyncClient`` + ``aiter_lines`` never
             # blocks the event loop between tokens (the previous SYNC
@@ -393,6 +421,7 @@ class OllamaEngine(AsyncHTTPEngineMixin, InferenceEngine):
             payload["think"] = False
         elif kwargs["think"] is not None:
             payload["think"] = kwargs["think"]
+        _apply_keep_alive(payload, kwargs)
 
         tools = kwargs.get("tools")
         if tools:
@@ -537,6 +566,26 @@ class OllamaEngine(AsyncHTTPEngineMixin, InferenceEngine):
             return []
         data = resp.json()
         return [m["name"] for m in data.get("models", [])]
+
+    def warm_up(self, model: str) -> bool:
+        """Load ``model`` into memory ahead of the first request.
+
+        A generate call with no prompt makes Ollama load the model and keep
+        it for ``keep_alive``. Returns False when Ollama is unreachable.
+        """
+        try:
+            resp = self._client.post(
+                "/api/generate",
+                json={
+                    "model": model,
+                    "keep_alive": _keep_alive_value(_default_keep_alive()),
+                },
+                timeout=300.0,
+            )
+            return resp.status_code == 200
+        except Exception as exc:
+            logger.debug("Ollama warm-up failed for %s: %s", model, exc)
+            return False
 
     def health(self) -> bool:
         try:

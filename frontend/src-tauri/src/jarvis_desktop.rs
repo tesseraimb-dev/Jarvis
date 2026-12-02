@@ -220,8 +220,8 @@ pub mod microphone {
 
     /// Show the system prompt; `done` runs with the answer.
     pub fn request(done: impl Fn(bool) + 'static) {
-        let block = block2::RcBlock::new(move |granted: bool| done(granted));
-        let ptr = &*block as *const block2::Block<dyn Fn(bool)> as *const std::ffi::c_void;
+        let block = block2::RcBlock::new(move |granted: objc2::runtime::Bool| done(granted.as_bool()));
+        let ptr = &*block as *const block2::Block<dyn Fn(objc2::runtime::Bool)> as *const std::ffi::c_void;
         unsafe {
             let _: () = msg_send![
                 class!(AVCaptureDevice),

@@ -141,9 +141,26 @@ respostas não travarem:
   Ollama era 5). Para mudar, defina `JARVIS_KEEP_ALIVE` antes de iniciar o
   servidor: `-1` mantém sempre, `10m` dez minutos, `0` descarrega na hora.
   `JARVIS_WARM_UP=0` desliga o carregamento inicial.
+* **Prompt estável:** a mensagem de sistema (regras e ferramentas, cerca de
+  3.000 tokens) fica sempre igual. O horário e as lembranças da memória vão
+  junto de cada pergunta, e o servidor reenvia as perguntas anteriores do mesmo
+  jeito que as enviou da primeira vez. Assim o Ollama reaproveita tudo o que já
+  processou numa conversa.
 * **Conversas:** o histórico fica na memória e é salvo em segundo plano, no
   máximo a cada 0,8 s, e não mais a cada palavra recebida. Só a mensagem que
   está chegando é redesenhada.
+
+Medições num MacBook Air M4 de 16 GB com `qwen3.5:9b`:
+
+| Situação | Antes | Depois |
+|---|---|---|
+| Primeira pergunta de uma conversa nova | 18–28 s | ~20 s |
+| Perguntas seguintes na mesma conversa | ~18 s | **~1,5 s** |
+| Página do Jarvis com a janela em segundo plano | esfera a 60 fps | ~0% de processador |
+
+A primeira pergunta continua mais lenta porque o modelo precisa ler as regras e
+as ferramentas inteiras uma vez. Com `qwen3.5:4b`, ela cai para ~12 s, e as
+seguintes para ~1 s.
 
 Se ainda estiver lento, o próximo passo é o tamanho do modelo: `qwen3.5:9b`
 ocupa cerca de 7 GB de memória. Em Ajustes dá para trocar por `qwen3.5:4b`,

@@ -82,3 +82,19 @@ describe('conversation persistence while streaming', () => {
     expect(useAppStore.getState().conversations[0].title).toBe('Que horas são?');
   });
 });
+
+describe('model selection', () => {
+  it('follows the server model when the user saved no choice', async () => {
+    const { useAppStore } = await import('./store');
+    const models = [
+      { id: 'qwen3.5:9b', object: 'model', created: 0, owned_by: 'ollama' },
+      { id: 'qwen3.5:4b', object: 'model', created: 0, owned_by: 'ollama' },
+    ];
+    useAppStore.getState().setModels(models as never);
+    expect(useAppStore.getState().selectedModel).toBe('qwen3.5:9b');
+    useAppStore.getState().setServerInfo({ model: 'qwen3.5:4b', agent: 'orchestrator', engine: 'ollama' });
+    expect(useAppStore.getState().selectedModel).toBe('qwen3.5:4b');
+    useAppStore.getState().setModels(models as never);
+    expect(useAppStore.getState().selectedModel).toBe('qwen3.5:4b');
+  });
+});

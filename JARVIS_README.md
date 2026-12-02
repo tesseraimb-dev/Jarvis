@@ -162,9 +162,9 @@ A primeira pergunta continua mais lenta porque o modelo precisa ler as regras e
 as ferramentas inteiras uma vez. Com `qwen3.5:4b`, ela cai para ~12 s, e as
 seguintes para ~1 s.
 
-Se ainda estiver lento, o próximo passo é o tamanho do modelo: `qwen3.5:9b`
-ocupa cerca de 7 GB de memória. Em Ajustes dá para trocar por `qwen3.5:4b`,
-que responde bem mais rápido em um MacBook Air.
+Desde 02/12/2026 o modelo configurado é o `qwen3.5:4b` (em
+`~/.openjarvis/config.toml`, `default_model`). O app segue o modelo do servidor,
+a menos que você escolha outro em Ajustes.
 
 ### Pelo Terminal (avançado)
 

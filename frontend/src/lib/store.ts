@@ -568,10 +568,14 @@ export const useAppStore = create<AppState>((set, get) => {
         // embedder and every chat failed with HTTP 400 "does not support
         // chat". Prefer a real chat model for selection / fallback.
         const chatModels = models.filter((m) => !isEmbedOnlyModel(m.id));
+        // Without a saved choice, follow the server's configured model
+        // instead of whichever model the engine happens to list first.
+        const serverModel = state.serverInfo?.model;
         const preferred =
           (state.settings.defaultModel &&
             chatModels.some((m) => m.id === state.settings.defaultModel) &&
             state.settings.defaultModel) ||
+          (serverModel && chatModels.some((m) => m.id === serverModel) && serverModel) ||
           chatModels[0]?.id ||
           models.find((m) => !isEmbedOnlyModel(m.id))?.id ||
           '';
@@ -594,7 +598,21 @@ export const useAppStore = create<AppState>((set, get) => {
       }),
     setModelsLoading: (loading: boolean) => set({ modelsLoading: loading }),
     setSelectedModel: (model: string) => set({ selectedModel: model }),
-    setServerInfo: (info: ServerInfo | null) => set({ serverInfo: info }),
+    setServerInfo: (info: ServerInfo | null) =>
+      set((state) => {
+        // Models may have loaded first and auto-picked the engine's first
+        // model. Switch to the server's model unless the user saved a choice.
+        const serverModel = info?.model;
+        if (
+          serverModel &&
+          !state.settings.defaultModel &&
+          state.selectedModel !== serverModel &&
+          state.models.some((m) => m.id === serverModel)
+        ) {
+          return { serverInfo: info, selectedModel: serverModel };
+        }
+        return { serverInfo: info };
+      }),
     setSavings: (data: SavingsData | null) => set({ savings: data }),
     incrementSavings: (usage: TokenUsage) => {
       const cur = get().savings;

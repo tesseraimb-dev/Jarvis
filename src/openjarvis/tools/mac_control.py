@@ -159,8 +159,13 @@ def find_files(query: str, limit: int = 10) -> List[str]:
     return paths[:limit]
 
 
+DONE_HINT = " Tarefa concluída: não chame mais ferramentas para isso; responda ao usuário em uma frase."
+
+
 def _ok(tool: str, text: str) -> ToolResult:
-    return ToolResult(tool_name=tool, content=text, success=True)
+    # Small models tend to keep calling tools after an action succeeded; say
+    # plainly that the task is done.
+    return ToolResult(tool_name=tool, content=text + DONE_HINT, success=True)
 
 
 def _fail(tool: str, text: str) -> ToolResult:

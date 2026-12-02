@@ -92,7 +92,9 @@ def reply_for(action: QuickAction, ok: bool, content: str) -> str:
     """A short pt-BR reply that repeats what the user asked for."""
     if not ok:
         return content
-    first = content.splitlines()[0]
+    from openjarvis.tools.mac_control import DONE_HINT
+
+    first = content.replace(DONE_HINT, "").splitlines()[0]
     spoken = str(next(iter(action.params.values()), "")).strip()
     if action.tool == "mac_close_app":
         if first.endswith("já estava fechado."):

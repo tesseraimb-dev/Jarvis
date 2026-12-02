@@ -71,16 +71,45 @@ class TurnMemo:
 TURN_MEMO = TurnMemo()
 
 
+_WEEKDAYS = ("segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado", "domingo")
+
+
+def portuguese_time(configured: str = "", now=None) -> str:
+    """The user's local date and time, written in unambiguous pt-BR.
+
+    Small models misread ISO timestamps with English weekdays ("Wednesday
+    2026-12-02 01:05" became "20 de dezembro, 13:05"); a plain Brazilian
+    format is read correctly.
+    """
+    from datetime import datetime
+
+    from openjarvis.prompt.time_context import resolve_timezone
+
+    name, zone = resolve_timezone(configured)
+    local = (now or datetime.now(zone)).astimezone(zone)
+    offset = local.utcoffset()
+    minutes = int(offset.total_seconds() // 60) if offset is not None else 0
+    sign = "+" if minutes >= 0 else "-"
+    utc = f"UTC{sign}{abs(minutes) // 60:02d}:{abs(minutes) % 60:02d}"
+    zone_label = f"{name}, {utc}" if name else utc
+    return (
+        f"Agora são {local.strftime('%H:%M')} de {_WEEKDAYS[local.weekday()]}, "
+        f"{local.strftime('%d/%m/%Y')} ({zone_label})."
+    )
+
+
 def time_note(agent) -> str:
-    """The current-time section the agent's system prompt left out, if any."""
+    """The current time the agent's system prompt left out, if any."""
     builder = getattr(agent, "_prompt_builder", None)
     if builder is None or getattr(builder, "defer_current_time", False) is not True:
         return ""
     try:
-        section = builder.current_time_section()
+        sp = getattr(builder, "_sp_config", None)
+        if sp is not None and not getattr(sp, "include_current_time", True):
+            return ""
+        return portuguese_time(getattr(sp, "timezone", "") or "")
     except Exception:
         return ""
-    return section if isinstance(section, str) else ""
 
 
 __all__ = ["TURN_MEMO", "TurnMemo", "compose_turn", "time_note"]

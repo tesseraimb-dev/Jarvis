@@ -55,7 +55,7 @@ def test_time_moves_to_the_user_turn_and_history_is_replayed_exactly():
     sent_first = engine.generate.call_args_list[0].args[0]
     system_first = [m for m in sent_first if m.role == Role.SYSTEM][0].content
     assert "Current Time" not in system_first
-    assert "Current Time" in sent_first[-1].content
+    assert "Agora são" in sent_first[-1].content
     first_turn_as_sent = sent_first[-1].content
 
     follow_up = first + [
@@ -71,3 +71,15 @@ def test_time_moves_to_the_user_turn_and_history_is_replayed_exactly():
     assert system_second == system_first
     assert sent_second[1].content == first_turn_as_sent
     assert sent_second[-1].content.endswith("E da Espanha?")
+
+
+def test_time_is_written_in_plain_brazilian_portuguese():
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    from openjarvis.server.stable_prompt import portuguese_time
+
+    now = datetime(2026, 12, 2, 1, 5, tzinfo=ZoneInfo("America/Sao_Paulo"))
+    assert portuguese_time("America/Sao_Paulo", now) == (
+        "Agora são 01:05 de quarta-feira, 02/12/2026 (America/Sao_Paulo, UTC-03:00)."
+    )

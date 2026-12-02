@@ -246,6 +246,15 @@ class MacOpenTool(BaseTool):
         if not raw:
             return _fail("mac_open", "Nada para abrir: informe o app, site ou arquivo.")
         with_app = str(params.get("app") or "").strip()
+        # "a pasta Downloads no Finder", "youtube.com no Chrome"
+        in_app = re.search(
+            r"\s+n[oa]\s+(finder|safari|chrome|google chrome|firefox|navegador)\s*$", raw, re.IGNORECASE
+        )
+        if in_app:
+            raw = raw[: in_app.start()].strip()
+            named = in_app.group(1)
+            if not with_app and _plain(named) not in {"finder", "navegador"}:
+                with_app = named
         app_args = ["-a", resolve_app_name(with_app)] if with_app else []
         target = _clean_target(raw)
 

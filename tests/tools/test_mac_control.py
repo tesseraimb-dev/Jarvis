@@ -127,3 +127,16 @@ def test_fotos_still_means_the_photos_app(monkeypatch, on_mac):
     monkeypatch.setattr(mac_control, "_run", rec)
     assert MacOpenTool().execute(target="Fotos").success
     assert rec.calls == [["open", "-a", "Photos"]]
+
+
+def test_in_app_suffix(monkeypatch, on_mac, tmp_path):
+    (tmp_path / "Downloads").mkdir()
+    monkeypatch.setattr(mac_control.Path, "home", classmethod(lambda cls: tmp_path))
+    rec = _Recorder([(0, ""), (0, "")])
+    monkeypatch.setattr(mac_control, "_run", rec)
+    assert MacOpenTool().execute(target="a pasta Downloads no Finder").success
+    assert MacOpenTool().execute(target="youtube.com no Chrome").success
+    assert rec.calls == [
+        ["open", str(tmp_path / "Downloads")],
+        ["open", "-a", "Google Chrome", "https://youtube.com"],
+    ]

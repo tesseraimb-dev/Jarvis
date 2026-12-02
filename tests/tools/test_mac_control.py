@@ -72,6 +72,14 @@ def test_open_site(monkeypatch, on_mac):
     assert rec.calls == [["open", "https://youtube.com"]]
 
 
+def test_site_by_name_opens_the_web(monkeypatch, on_mac):
+    rec = _Recorder([(0, "")])
+    monkeypatch.setattr(mac_control, "_run", rec)
+    result = MacOpenTool().execute(target="o site do g1")
+    assert result.success
+    assert rec.calls[0][0] == "open" and rec.calls[0][-1].startswith("https://duckduckgo.com/?q=!ducky+g1")
+
+
 def test_open_document_by_name(monkeypatch, on_mac, tmp_path):
     doc = tmp_path / "relatorio vendas.pdf"
     doc.write_text("x")

@@ -219,6 +219,18 @@ class MacOpenTool(BaseTool):
         app_args = ["-a", resolve_app_name(with_app)] if with_app else []
         target = _clean_target(raw)
 
+        # "site do g1": a website by name, never a local document.
+        site = re.match(r"^(?:(?:o|a)\s+)?(?:site|p[aá]gina)\s+(?:d[oa]s?\s+|de\s+)?(?P<name>.+)$", raw.strip(), re.IGNORECASE)
+        if site and not as_url(target):
+            from urllib.parse import quote_plus
+
+            name = site.group("name").strip()
+            url = f"https://duckduckgo.com/?q=!ducky+{quote_plus(name)}"
+            res = _run(["open", *app_args, url])
+            if res.returncode == 0:
+                return _ok("mac_open", f"Site aberto: {name}")
+            return _fail("mac_open", f"Não consegui abrir o site {name}: {res.stderr.strip()}")
+
         url = as_url(target)
         if url:
             res = _run(["open", *app_args, url])

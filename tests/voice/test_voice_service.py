@@ -252,8 +252,9 @@ def test_wake_word_with_command_answers_directly(service):
     assert speaking["response"] == "Amanhã faz 27 graus."
     assert speaking["envelope"]
     assert client.reports[-1]["response"] == "Amanhã faz 27 graus."
-    # context keeps the clean command, without the voice hint
-    assert service.context.messages()[0]["content"] == "qual a previsão do tempo?"
+    # context keeps the turn exactly as sent, so the next request extends the
+    # prompt the model already processed
+    assert service.context.messages()[0]["content"] == sent
 
 
 def test_wake_word_alone_greets_then_captures(service, monkeypatch):
@@ -301,3 +302,19 @@ def test_instance_lock_is_exclusive(tmp_path):
     first.release()
     assert second.acquire()
     second.release()
+
+
+def test_speech_chunks_start_short_and_keep_all_text():
+    from openjarvis.voice.service import speech_chunks
+
+    text = (
+        "Claro. Hoje você tem três compromissos. O primeiro é às nove horas, "
+        "com a equipe de vendas. O segundo é o almoço com o João, ao meio-dia. "
+        "O último é uma ligação às dezesseis horas."
+    )
+    chunks = speech_chunks(text)
+    assert len(chunks) >= 2
+    assert len(chunks[0]) <= 80
+    assert " ".join(chunks) == text
+    assert speech_chunks("") == []
+    assert speech_chunks("Pronto.") == ["Pronto."]

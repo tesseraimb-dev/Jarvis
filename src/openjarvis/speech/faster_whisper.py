@@ -104,6 +104,7 @@ class FasterWhisperBackend(SpeechBackend):
         format: str = "wav",
         language: Optional[str] = None,
         hotwords: Optional[str] = None,
+        beam_size: Optional[int] = None,
     ) -> TranscriptionResult:
         """Transcribe audio bytes using Faster-Whisper."""
         try:
@@ -130,6 +131,11 @@ class FasterWhisperBackend(SpeechBackend):
                     # so it always comes with the VAD filter (#1301).
                     kwargs["hotwords"] = hotwords
                     kwargs["vad_filter"] = True
+
+                if beam_size:
+                    # 1 = greedy decoding: several times faster for short
+                    # commands, at almost no cost in accuracy.
+                    kwargs["beam_size"] = int(beam_size)
 
                 segments_iter, info = model.transcribe(tmp.name, **kwargs)
                 segments_list = list(segments_iter)

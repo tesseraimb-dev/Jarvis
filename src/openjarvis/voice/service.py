@@ -108,6 +108,24 @@ def text_for_speech(text: str, limit: int = MAX_SPOKEN_CHARS) -> str:
     return (cut[: end + 1] if end > limit * 0.5 else cut.rstrip() + "…").strip()
 
 
+def speech_chunks(text: str, target: int = 160) -> List[str]:
+    """Split ``text`` into sentence groups of about ``target`` characters,
+    the first one short so speech starts quickly."""
+    sentences = [part.strip() for part in re.split(r"(?<=[.!?…;:])\s+", text or "") if part.strip()]
+    chunks: List[str] = []
+    current = ""
+    for sentence in sentences:
+        limit = 80 if not chunks else target
+        if current and len(current) + 1 + len(sentence) > limit:
+            chunks.append(current)
+            current = sentence
+        else:
+            current = f"{current} {sentence}".strip()
+    if current:
+        chunks.append(current)
+    return chunks
+
+
 def wav_envelope(wav: bytes, step_seconds: float = 0.05) -> List[float]:
     """Normalized RMS loudness per window of a WAV file (for the core pulse)."""
     samples: Optional[np.ndarray] = None
@@ -462,7 +480,7 @@ class Transcriber:
 
     def transcribe(self, wav: bytes) -> str:
         result = self._backend.transcribe(
-            wav, format="wav", language=self.language, hotwords="Jarvis"
+            wav, format="wav", language=self.language, hotwords="Jarvis", beam_size=1
         )
         return (result.text or "").strip()
 
@@ -648,6 +666,7 @@ class VoiceService:
             utterance = detector.feed(frame)
             if utterance is None:
                 continue
+            t0 = time.monotonic()
             try:
                 text = (
                     self.transcriber.transcribe(pcm_to_wav(utterance))
@@ -663,7 +682,7 @@ class VoiceService:
             now = time.monotonic()
             if now - self._last_activation < 1.5:
                 continue
-            logger.info("Ativado: %r", text)
+            logger.info("Ativado: %r (transcrição em %.2f s)", text, time.monotonic() - t0)
             try:
                 self._interaction(match.command, detector)
             except Exception as exc:  # noqa: BLE001
@@ -686,7 +705,7 @@ class VoiceService:
                 sensitivity=self.settings.sensitivity,
                 min_speech_ms=200,
                 max_speech_ms=30_000,
-                end_silence_ms=1_100,
+                end_silence_ms=800,
             )
         )
         detector.skip_calibration(noise_floor)
@@ -699,19 +718,46 @@ class VoiceService:
                 continue
             utterance = detector.feed(frame)
             if utterance is not None and self.transcriber:
-                return strip_wake_prefix(
-                    self.transcriber.transcribe(pcm_to_wav(utterance))
-                )
+                t0 = time.monotonic()
+                text = strip_wake_prefix(self.transcriber.transcribe(pcm_to_wav(utterance)))
+                logger.info("Comando: %r (transcrição em %.2f s)", text, time.monotonic() - t0)
+                return text
         return ""
 
     def _say(self, text: str, *, response: Optional[str] = None) -> None:
+        """Speak ``text``. Long replies are synthesized sentence by sentence
+        and the first sentence plays while the next ones are generated."""
         if not self.client:
             return
-        audio = (
-            self._greeting_audio() if text == GREETING else self.client.synthesize(text)
-        )
-        if not audio:
+        if text == GREETING:
+            audio = self._greeting_audio()
+            if audio:
+                self._play(audio, response)
             return
+        chunks = speech_chunks(text)
+        if not chunks:
+            return
+        started = time.monotonic()
+        ready: "queue.Queue[Optional[bytes]]" = queue.Queue()
+
+        def produce() -> None:
+            for chunk in chunks:
+                ready.put(self.client.synthesize(chunk) if self.client else None)
+            ready.put(None)
+
+        threading.Thread(target=produce, name="jarvis-tts", daemon=True).start()
+        first = True
+        while True:
+            audio = ready.get()
+            if audio is None:
+                break
+            if first:
+                logger.info("Voz: primeira frase pronta em %.2f s", time.monotonic() - started)
+                first = False
+            self._play(audio, response)
+
+    def _play(self, audio: bytes, response: Optional[str]) -> None:
+        assert self.client is not None
         self.client.report(
             "speaking",
             response=response,
@@ -752,9 +798,13 @@ class VoiceService:
                     target=self._say, args=(SEARCHING_NOTICE,), daemon=True
                 ).start()
 
+        t0 = time.monotonic()
         reply = client.chat(model, messages, on_search=announce_search)
+        logger.info("Resposta do modelo em %.2f s", time.monotonic() - t0)
         reply = reply or NOT_UNDERSTOOD
-        self.context.add(command, reply)
+        # Keep the turn exactly as it was sent, so the next request extends
+        # the prompt the model already processed (no full re-read).
+        self.context.add(command + VOICE_HINT, reply)
         spoken = text_for_speech(reply)
         if self.settings.speak_replies and spoken:
             self._say(spoken, response=reply)

@@ -66,25 +66,38 @@ class PiperTTSBackend(TTSBackend):
         speed: float = 1.0,
         output_format: str = "wav",
     ) -> TTSResult:
+        import numpy as np
         from piper import SynthesisConfig
+
+        from openjarvis.speech.voice_fx import VoiceStyle, apply_style
 
         name = self._voice_name(voice_id)
         voice = self._load(name)
-        syn = SynthesisConfig(length_scale=(1.0 / speed) if speed and speed > 0 else None)
+        style = VoiceStyle.load()
+        length = (1.0 / speed) if speed and speed > 0 else 1.0
+        if style.enabled:
+            # Synthesize faster; apply_style stretches it back, lowering the pitch.
+            length *= style.pitch
+        syn = SynthesisConfig(length_scale=length)
+        rate = int(voice.config.sample_rate)
+        chunks = [chunk.audio_float_array for chunk in voice.synthesize(text, syn_config=syn)]
+        samples = np.concatenate(chunks) if chunks else np.zeros(0, dtype=np.float32)
+        if style.enabled and len(samples):
+            samples = apply_style(samples, rate, style)
+        pcm = (np.clip(samples, -1.0, 1.0) * 32767).astype(np.int16)
         buf = io.BytesIO()
         with wave.open(buf, "wb") as wf:
-            voice.synthesize_wav(text, wf, syn_config=syn)
-        audio = buf.getvalue()
-        rate = int(voice.config.sample_rate)
-        with wave.open(io.BytesIO(audio)) as wf:
-            duration = wf.getnframes() / float(wf.getframerate() or 1)
+            wf.setnchannels(1)
+            wf.setsampwidth(2)
+            wf.setframerate(rate)
+            wf.writeframes(pcm.tobytes())
         return TTSResult(
-            audio=audio,
+            audio=buf.getvalue(),
             format="wav",
-            duration_seconds=duration,
+            duration_seconds=len(pcm) / float(rate or 1),
             voice_id=name,
             sample_rate=rate,
-            metadata={"backend": "piper"},
+            metadata={"backend": "piper", "style": "jarvis" if style.enabled else "plain"},
         )
 
     def available_voices(self) -> List[str]:

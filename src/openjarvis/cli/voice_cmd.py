@@ -79,7 +79,11 @@ def run(url: str | None, stt_model: str | None, language: str, verbose: bool) ->
         level=logging.DEBUG if verbose else logging.INFO,
         format="%(asctime)s %(levelname)s %(message)s",
         datefmt="%H:%M:%S",
+        # Imports may have configured logging already; the service's own
+        # timings (activation, transcription, reply, speech) must show.
+        force=True,
     )
+    logging.getLogger("openjarvis").setLevel(logging.DEBUG if verbose else logging.INFO)
     from openjarvis.core.config import DEFAULT_CONFIG_DIR, load_config
     from openjarvis.voice.service import InstanceLock, VoiceService, default_cache_dir
 

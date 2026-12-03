@@ -257,12 +257,13 @@ def test_wake_word_with_command_answers_directly(service):
     assert service.context.messages()[0]["content"] == sent
 
 
-def test_wake_word_alone_greets_then_captures(service, monkeypatch):
+def test_wake_word_alone_listens_at_once(service, monkeypatch):
     monkeypatch.setattr(service, "_capture_command", lambda noise: "que horas são?")
     service._interaction("", UtteranceDetector())
     client = service.client
-    assert client.synth[0] == GREETING
-    assert _states(client)[:3] == ["listening", "speaking", "listening"]
+    # No spoken greeting: the chime, then straight to listening.
+    assert GREETING not in client.synth
+    assert _states(client)[:2] == ["listening", "listening"]
     assert client.chats[0][-1]["content"].startswith("que horas são?")
 
 

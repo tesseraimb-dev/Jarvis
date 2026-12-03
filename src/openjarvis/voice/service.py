@@ -79,6 +79,9 @@ MAX_CONTEXT_TURNS = 10
 MAX_SPOKEN_CHARS = 900
 # Seconds at the start of each utterance checked for the wake word.
 WAKE_PROBE_SECONDS = 1.8
+# Utterances shorter than this are transcribed once, whole: faster for
+# "Jarvis, abra o navegador" said in one breath.
+WAKE_PROBE_FROM_SECONDS = 4.0
 
 MAC_CHIME = "/System/Library/Sounds/Tink.aiff"
 MAC_ERROR_SOUND = "/System/Library/Sounds/Basso.aiff"
@@ -291,7 +294,8 @@ class BackendClient:
         on_search: Optional[Callable[[], None]] = None,
     ) -> str:
         """Stream one reply; call ``on_search`` once when a search tool starts."""
-        payload = {"model": model, "messages": messages, "stream": True}
+        # Spoken replies are short: capping the length keeps them quick.
+        payload = {"model": model, "messages": messages, "stream": True, "max_tokens": 350}
         reply: List[str] = []
         notified = False
         with self._client.stream(
@@ -710,7 +714,7 @@ class VoiceService:
         if not self.transcriber:
             return ""
         probe_len = int(SAMPLE_RATE * WAKE_PROBE_SECONDS)
-        if len(utterance) <= probe_len + SAMPLE_RATE // 2:
+        if len(utterance) <= int(SAMPLE_RATE * WAKE_PROBE_FROM_SECONDS):
             return self.transcriber.transcribe(pcm_to_wav(utterance))
         head = self.transcriber.transcribe(pcm_to_wav(utterance[:probe_len]))
         if not match_wake_word(head).matched:
@@ -727,7 +731,7 @@ class VoiceService:
                 sensitivity=self.settings.sensitivity,
                 min_speech_ms=200,
                 max_speech_ms=30_000,
-                end_silence_ms=800,
+                end_silence_ms=700,
             )
         )
         detector.skip_calibration(noise_floor)
@@ -800,7 +804,8 @@ class VoiceService:
             return
 
         if not command:
-            self._say(GREETING)
+            # "Jarvis" on its own: the chime already played; listen at once
+            # for the request instead of saying "À disposição." first.
             client.report("listening")
             self.mic.flush()
             command = self._capture_command(wake_detector.noise_floor)

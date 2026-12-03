@@ -211,8 +211,10 @@ def test_faster_whisper_hotwords_enable_vad_filter():
     response = model.transcribe.return_value
     calls = []
 
-    def transcribe(path, *, hotwords=None, vad_filter=False):
+    def transcribe(path, *, hotwords=None, vad_filter=False, vad_parameters=None):
         calls.append((hotwords, vad_filter))
+        # Permissive VAD so a short "Jarvis" said alone is kept.
+        assert vad_parameters and vad_parameters["min_speech_duration_ms"] <= 150
         return response
 
     model.transcribe = transcribe

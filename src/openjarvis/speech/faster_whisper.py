@@ -138,6 +138,14 @@ class FasterWhisperBackend(SpeechBackend):
                     # so it always comes with the VAD filter (#1301).
                     kwargs["hotwords"] = hotwords
                     kwargs["vad_filter"] = True
+                    # Permissive enough to keep a short "Jarvis" said on its
+                    # own (the default thresholds dropped 0.6-0.9 s words).
+                    kwargs["vad_parameters"] = {
+                        "threshold": 0.3,
+                        "min_speech_duration_ms": 120,
+                        "min_silence_duration_ms": 300,
+                        "speech_pad_ms": 300,
+                    }
 
                 if beam_size:
                     # 1 = greedy decoding: several times faster for short

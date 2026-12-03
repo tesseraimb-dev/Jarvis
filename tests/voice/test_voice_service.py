@@ -318,3 +318,16 @@ def test_speech_chunks_start_short_and_keep_all_text():
     assert " ".join(chunks) == text
     assert speech_chunks("") == []
     assert speech_chunks("Pronto.") == ["Pronto."]
+
+
+def test_wake_word_goes_to_the_voice_agent_when_enabled(service):
+    calls = []
+    service.client.request_agent = lambda text="": calls.append(text) or True
+    service._server_ok = True
+    service.settings.agent_mode = True
+    assert service._hand_to_agent("qual a previsão do tempo?")
+    assert calls == ["qual a previsão do tempo?"]
+    # Short Mac commands stay local: instant and offline.
+    assert not service._hand_to_agent("abra a calculadora")
+    service.settings.agent_mode = False
+    assert not service._hand_to_agent("bom dia")

@@ -490,6 +490,9 @@ def create_app(
     presence.attach(bus)
     app.state.jarvis_presence = presence
     app.include_router(create_jarvis_router())
+    from openjarvis.server.fish_agent import create_fish_agent_router
+
+    app.include_router(create_fish_agent_router())
 
     include_all_routes(app)
 

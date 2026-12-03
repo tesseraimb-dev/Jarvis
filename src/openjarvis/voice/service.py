@@ -77,6 +77,9 @@ VOICE_HINT = (
 CONTEXT_TTL_SECONDS = 600
 MAX_CONTEXT_TURNS = 10
 MAX_SPOKEN_CHARS = 900
+# After handing "Jarvis" to the voice agent, stay quiet this long while the
+# app opens the conversation (the heartbeat then reports it as active).
+AGENT_HOLD_SECONDS = 15.0
 # Seconds at the start of each utterance checked for the wake word.
 WAKE_PROBE_SECONDS = 1.8
 
@@ -179,6 +182,10 @@ class VoiceSettings:
     listening_enabled: bool = True
     sensitivity: float = 0.5
     speak_replies: bool = True
+    # fish.audio voice agent: "Jarvis" opens a conversation with it, and the
+    # local listener stays quiet while that conversation is open.
+    agent_mode: bool = False
+    agent_active: bool = False
 
     @classmethod
     def from_dict(cls, data: Optional[Dict[str, Any]]) -> "VoiceSettings":
@@ -191,6 +198,8 @@ class VoiceSettings:
             listening_enabled=bool(data.get("listening_enabled", True)),
             sensitivity=sensitivity,
             speak_replies=bool(data.get("speak_replies", True)),
+            agent_mode=bool(data.get("agent_mode", False)),
+            agent_active=bool(data.get("agent_active", False)),
         )
 
 
@@ -263,10 +272,24 @@ class BackendClient:
         try:
             resp = self._client.post("/v1/jarvis/voice/heartbeat", json=info)
             resp.raise_for_status()
-            return VoiceSettings.from_dict(resp.json().get("config"))
+            body = resp.json()
+            config = dict(body.get("config") or {})
+            config["agent_mode"] = body.get("agent_mode", False)
+            config["agent_active"] = body.get("agent_active", False)
+            return VoiceSettings.from_dict(config)
         except (self._httpx.HTTPError, ValueError) as exc:
             logger.debug("heartbeat failed: %s", exc)
             return None
+
+    def request_agent(self, text: str = "") -> bool:
+        """Ask the app to open a conversation with the fish.audio agent."""
+        try:
+            resp = self._client.post("/v1/jarvis/agent/request", json={"text": text})
+            resp.raise_for_status()
+            return True
+        except self._httpx.HTTPError as exc:
+            logger.warning("Não consegui chamar o agente: %s", exc)
+            return False
 
     def model(self) -> str:
         resp = self._client.get("/v1/jarvis/status")
@@ -547,6 +570,7 @@ class VoiceService:
         self._stop = threading.Event()
         self._server_ok = False
         self._last_activation = 0.0
+        self._agent_hold_until = 0.0
         self.mic = Microphone()
         self.speaker = Speaker()
         self.client: Optional[BackendClient] = None
@@ -670,6 +694,11 @@ class VoiceService:
             frame = self.mic.read(timeout=0.5)
             if frame is None:
                 continue
+            if self.settings.agent_active or time.monotonic() < self._agent_hold_until:
+                # A conversation with the voice agent is open: it has the
+                # microphone; do not answer on top of it.
+                detector.reset()
+                continue
             detector.set_sensitivity(self.settings.sensitivity)
             utterance = detector.feed(frame)
             if utterance is None:
@@ -687,6 +716,11 @@ class VoiceService:
             if now - self._last_activation < 1.5:
                 continue
             logger.info("Ativado: %r (transcrição em %.2f s)", text, time.monotonic() - t0)
+            if self._hand_to_agent(match.command):
+                self._last_activation = time.monotonic()
+                self.mic.flush()
+                detector.reset()
+                continue
             try:
                 self._interaction(match.command, detector)
             except Exception as exc:  # noqa: BLE001
@@ -698,6 +732,25 @@ class VoiceService:
                 self._last_activation = time.monotonic()
                 self.mic.flush()
                 detector.reset()
+
+    def _hand_to_agent(self, command: str) -> bool:
+        """Open a conversation with the fish.audio agent instead of answering
+        locally. Short Mac commands ("abra o navegador") stay local: they run
+        at once without the network."""
+        if not (self.settings.agent_mode and self.client and self._server_ok):
+            return False
+        if command:
+            from openjarvis.server.quick_actions import match_quick_action
+
+            if match_quick_action(command) is not None:
+                return False
+        self.speaker.chime()
+        if not self.client.request_agent(command):
+            return False
+        # Stay quiet until the heartbeat confirms the conversation is open.
+        self._agent_hold_until = time.monotonic() + AGENT_HOLD_SECONDS
+        logger.info("Conversa entregue ao agente do fish.audio.")
+        return True
 
     def _wake_transcript(self, utterance: np.ndarray) -> str:
         """Transcript of ``utterance`` if it starts with the wake word, else

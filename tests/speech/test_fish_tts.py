@@ -88,3 +88,19 @@ def test_voice_is_read_from_the_users_agent():
 
     client = httpx.Client(transport=httpx.MockTransport(handler))
     assert agent_voice("k", "ag1", client=client) == {"reference_id": "v9", "model": "drama-3"}
+
+
+def test_no_api_credit_switches_to_the_free_model(tmp_path):
+    models = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        models.append(request.headers["model"])
+        if request.headers["model"] == "drama-3":
+            return httpx.Response(402, json={"status": 402, "message": "Insufficient API credit"})
+        return httpx.Response(200, content=_wav())
+
+    b = FishTTSBackend(settings={"api_key": "k", "reference_id": "v", "model": "drama-3"}, cache=tmp_path)
+    b._client = httpx.Client(transport=httpx.MockTransport(handler))
+    assert b.synthesize("Olá.").metadata["backend"] == "fish"
+    b.synthesize("Tudo bem?")
+    assert models == ["drama-3", "s2.1-pro-free", "s2.1-pro-free"]

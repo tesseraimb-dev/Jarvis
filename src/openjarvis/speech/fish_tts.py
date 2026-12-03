@@ -36,6 +36,8 @@ API_URL = "https://api.fish.audio/v1/tts"
 AGENT_URL = "https://api.fish.audio/v1/agent/agents/{agent_id}"
 # S1 is retired on 31/12/2026; S3 Pro is fish.audio's recommended model.
 DEFAULT_MODEL = "s3-pro"
+# Free under fair use, with any voice: used when the account has no API credit.
+FREE_MODEL = "s2.1-pro-free"
 
 
 def settings_path() -> Path:
@@ -187,6 +189,16 @@ class FishTTSBackend(TTSBackend):
             json=body,
             headers={"Authorization": f"Bearer {s['api_key']}", "model": s["model"]},
         )
+        if resp.status_code == 402 and s["model"] != FREE_MODEL:
+            # No API credit for this model (Agent credit does not cover TTS):
+            # speak with the same voice on the free model.
+            logger.info("Sem crédito de API para %s; usando %s", s["model"], FREE_MODEL)
+            s["model"] = FREE_MODEL
+            resp = self._client.post(
+                API_URL,
+                json=body,
+                headers={"Authorization": f"Bearer {s['api_key']}", "model": FREE_MODEL},
+            )
         if resp.status_code >= 400:
             raise RuntimeError(f"HTTP {resp.status_code}: {resp.text[:160]}")
         return resp.content

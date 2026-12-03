@@ -21,7 +21,6 @@ import { deltaText, isSearchTool } from './jarvis-command';
 import { DEFAULT_REST, loadRestSettings, saveRestSettings, shouldEnterRest } from './rest-mode';
 import { computeLoudnessEnvelope } from './tts';
 import { connectorActivity, orbitalPosition } from '../components/Neural/OrbitalConnectors';
-import { STATE_PARAMS, buildNeuralLinks } from '../components/Neural/neural-scene';
 
 const idle: LocalActivity = { streaming: false, searching: false, speaking: false, listening: false, error: null };
 const remote = (state: PresenceSnapshot['state']): PresenceSnapshot => ({ ...EMPTY_SNAPSHOT, state });
@@ -150,20 +149,25 @@ describe('orbital layout', () => {
   });
 });
 
-describe('neural scene', () => {
-  it('defines parameters for every visual state, faster when thinking than in standby', () => {
-    expect(Object.keys(STATE_PARAMS).sort()).toEqual(['error', 'listening', 'searching', 'speaking', 'standby', 'thinking']);
-    expect(STATE_PARAMS.thinking.speed).toBeGreaterThan(STATE_PARAMS.standby.speed);
-    expect(STATE_PARAMS.error.error).toBe(1);
+describe('particle core', () => {
+  it('defines parameters for every visual state, faster when thinking than in standby', async () => {
+    const { CORE_STATE_PARAMS } = await import('../components/Neural/particle-core');
+    expect(Object.keys(CORE_STATE_PARAMS).sort()).toEqual(['error', 'listening', 'searching', 'speaking', 'standby', 'thinking']);
+    expect(CORE_STATE_PARAMS.thinking.speed).toBeGreaterThan(CORE_STATE_PARAMS.standby.speed);
+    expect(CORE_STATE_PARAMS.error.error).toBe(1);
   });
 
-  it('links each node to its nearest neighbours without duplicates', () => {
-    const nodes = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 10, 10, 10]);
-    const links = buildNeuralLinks(nodes, 1);
-    const pairs = new Set<string>();
-    for (let i = 0; i < links.length; i += 2) pairs.add([links[i], links[i + 1]].sort().join(':'));
-    expect(pairs.size).toBe(links.length / 2);
-    expect(pairs.has('0:1')).toBe(true);
+  it('builds deterministic orbits on a shell, light enough for a laptop', async () => {
+    const { buildCoreGeometry } = await import('../components/Neural/particle-core');
+    const a = buildCoreGeometry(2000);
+    const b = buildCoreGeometry(2000);
+    expect(a.params).toEqual(b.params);
+    for (let i = 0; i < a.count; i++) {
+      const r = a.params[i * 3];
+      expect(r).toBeGreaterThan(0.4);
+      expect(r).toBeLessThanOrEqual(1.0);
+    }
+    expect(buildCoreGeometry().count).toBeLessThanOrEqual(20000);
   });
 });
 
@@ -177,20 +181,5 @@ describe('light mode', () => {
     expect(sceneFps({ lightMode: false, state: 'thinking', focused: true })).toBe(60);
     expect(sceneQuality(true, 2)).toEqual({ particles: 2200, pixelRatio: 1, antialias: false });
     expect(sceneQuality(false, 2).pixelRatio).toBe(2);
-  });
-});
-
-describe('holographic core', () => {
-  it('builds a compact, deterministic line geometry', async () => {
-    const { buildHoloGeometry, HOLO_LAYERS, HOLO_STATE_PARAMS } = await import('../components/Neural/holo-core');
-    const a = buildHoloGeometry();
-    const b = buildHoloGeometry();
-    expect(a.positions).toEqual(b.positions);
-    expect(a.segments).toBeGreaterThan(2000);
-    expect(a.segments).toBeLessThan(20000); // stays light for a laptop GPU
-    expect(a.layers.length).toBe(a.segments * 2);
-    expect(Math.max(...a.layers)).toBeLessThan(HOLO_LAYERS);
-    expect(HOLO_STATE_PARAMS.thinking.speed).toBeGreaterThan(HOLO_STATE_PARAMS.standby.speed);
-    expect(HOLO_STATE_PARAMS.error.error).toBe(1);
   });
 });

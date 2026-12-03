@@ -313,3 +313,30 @@ def test_voice_config_rejects_out_of_range(client):
     assert (
         http.put("/v1/jarvis/voice/config", json={"sensitivity": 3}).status_code == 422
     )
+
+
+def test_weather_is_cached(monkeypatch):
+    from unittest.mock import MagicMock
+
+    from fastapi.testclient import TestClient
+
+    from openjarvis.server.app import create_app
+    from openjarvis.voice import greeting
+
+    calls = []
+
+    def fake_fetch(settings, attempts=1, **kwargs):
+        calls.append(settings.city)
+        return 24.36
+
+    monkeypatch.setattr(greeting, "fetch_temperature", fake_fetch)
+    engine = MagicMock()
+    engine.engine_id = "mock"
+    engine.health.return_value = True
+    engine.list_models.return_value = ["m"]
+    client = TestClient(create_app(engine, "m"))
+    first = client.get("/v1/jarvis/weather").json()
+    second = client.get("/v1/jarvis/weather").json()
+    assert first["temperature"] == 24.4 and first["city"]
+    assert second == first
+    assert len(calls) == 1

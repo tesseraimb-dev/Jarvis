@@ -733,6 +733,33 @@ def create_jarvis_router() -> APIRouter:
         _presence(request).voice_heartbeat(body.model_dump())
         return {"config": load_voice_config()}
 
+    weather_cache: Dict[str, Any] = {"at": 0.0, "data": None}
+
+    @router.get("/weather")
+    async def jarvis_weather() -> Dict[str, Any]:
+        """Current temperature of the user's city for the core screen.
+
+        Open-Meteo (free, no key), cached for 10 minutes so the screen never
+        waits on the network.
+        """
+        from openjarvis.voice.greeting import GreetingSettings, fetch_temperature
+
+        now = time.time()
+        cached = weather_cache["data"]
+        if cached is not None and now - weather_cache["at"] < 600:
+            return cached
+        settings = GreetingSettings.load()
+        temp = await asyncio.to_thread(fetch_temperature, settings, attempts=1)
+        if temp is None and cached is not None:
+            return cached  # keep showing the last reading while offline
+        data = {
+            "city": settings.city,
+            "temperature": None if temp is None else round(temp, 1),
+            "updated_at": now,
+        }
+        weather_cache.update(at=now, data=data)
+        return data
+
     @router.get("/voice/config")
     async def jarvis_voice_config() -> Dict[str, Any]:
         return load_voice_config()

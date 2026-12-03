@@ -12,6 +12,7 @@ import {
 import { sendCoreCommand, speakReply } from '../lib/jarvis-command';
 import { getTtsOutputLevel, useTtsStore } from '../lib/tts';
 import { useAppStore } from '../lib/store';
+import { apiFetch } from '../lib/api';
 
 /** Current voice loudness for the sphere: local playback first, then the voice service. */
 export function coreLevel(): number {
@@ -55,6 +56,47 @@ function useControlsVisible(): { visible: boolean; hold: (on: boolean) => void }
   return { visible, hold };
 }
 
+interface Weather {
+  city: string;
+  temperature: number | null;
+}
+
+/** Temperature of the user's city, refreshed every 10 minutes. */
+function useWeather(): Weather | null {
+  const [weather, setWeather] = useState<Weather | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    const load = async () => {
+      try {
+        const res = await apiFetch('/v1/jarvis/weather');
+        if (res.ok && !cancelled) setWeather((await res.json()) as Weather);
+      } catch {
+        // keep the last reading
+      }
+    };
+    void load();
+    const id = setInterval(load, 10 * 60_000);
+    return () => {
+      cancelled = true;
+      clearInterval(id);
+    };
+  }, []);
+  return weather;
+}
+
+/** Time and long date in Brazilian Portuguese, refreshed every 10 s. */
+function useNow(): { time: string; date: string } {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const id = setInterval(() => setNow(new Date()), 10_000);
+    return () => clearInterval(id);
+  }, []);
+  return {
+    time: now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
+    date: now.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
+  };
+}
+
 function useClock(): string {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
@@ -82,6 +124,8 @@ export function NeuralCorePage() {
   const selectedModel = useAppStore((s) => s.selectedModel);
   const model = selectedModel || serverModel;
   const clock = useClock();
+  const now = useNow();
+  const weather = useWeather();
   const controls = useControlsVisible();
 
   const [input, setInput] = useState('');
@@ -165,19 +209,19 @@ export function NeuralCorePage() {
             : voiceOnline && listening
               ? 'Diga "Jarvis" para começar'
               : '';
-  const accent = state === 'error' ? '#ffb020' : '#ffb733';
+  const accent = state === 'error' ? '#ffb020' : '#dfe6f5';
 
   return (
     <div
       className="relative flex flex-col h-full w-full overflow-hidden"
-      style={{ background: 'radial-gradient(ellipse at 50% 45%, #0b0a08 0%, #050505 55%, #000000 100%)', color: '#ffe7b8' }}
+      style={{ background: '#000000', color: '#e8eeff' }}
     >
       {/* Clean screen: only the core. Controls fade in on mouse or keyboard use. */}
       <header
         className="absolute top-0 inset-x-0 z-10 flex items-center transition-opacity duration-500"
         style={{ opacity: controls.visible ? 1 : 0, pointerEvents: controls.visible ? 'auto' : 'none' }}
       >
-      <div className="w-full flex items-center justify-between gap-4 pl-16 pr-5 pt-4 text-[10px] tracking-[0.2em]" style={{ color: '#c9a25a' }}>
+      <div className="w-full flex items-center justify-between gap-4 pl-16 pr-5 pt-4 text-[10px] tracking-[0.2em]" style={{ color: '#8d97ab' }}>
         <div className="flex items-center gap-4 min-w-0">
           <span className="flex items-center gap-1.5">
             <span
@@ -210,20 +254,39 @@ export function NeuralCorePage() {
             type="button"
             onClick={() => navigate('/descanso')}
             className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full cursor-pointer"
-            style={{ border: '1px solid #ffb73333', color: '#ffd27a' }}
+            style={{ border: '1px solid #dfe6f533', color: '#c9d3e6' }}
             title="Modo descanso"
           >
             <Moon size={13} /> DESCANSO
           </button>
-          <span className="pl-2 tabular-nums" style={{ color: '#ffd27a' }}>{clock}</span>
+          <span className="pl-2 tabular-nums" style={{ color: '#c9d3e6' }}>{clock}</span>
         </div>
       </div>
       </header>
 
       {/* Stage */}
       <section className="absolute inset-0" aria-label="Núcleo do JARVIS">
-        <NeuralSphere state={state} levelSource={coreLevel} fill={0.78} />
+        {/* The sphere sits in the upper part, the clock below it. */}
+        <div className="absolute inset-x-0 top-0 bottom-[24%]">
+          <NeuralSphere state={state} levelSource={coreLevel} fill={0.82} />
+        </div>
         <h1 className="sr-only">J.A.R.V.I.S. — {STATE_LABELS[state]}</h1>
+        <div
+          className="absolute inset-x-0 bottom-[9%] flex flex-col items-center pointer-events-none select-none"
+          style={{ color: '#e8eeff' }}
+        >
+          <div className="text-[clamp(34px,5vw,64px)] font-extralight tabular-nums tracking-[0.08em]" style={{ textShadow: '0 0 18px #9fb4ff33' }}>
+            {now.time}
+          </div>
+          <div className="mt-1 text-[12px] tracking-[0.28em] uppercase" style={{ color: '#9aa6bd' }}>
+            {now.date}
+          </div>
+          {weather && weather.temperature !== null && (
+            <div className="mt-2 text-[13px] tracking-[0.22em] uppercase" style={{ color: '#c9d3e6' }}>
+              {weather.city} · {Math.round(weather.temperature)}°
+            </div>
+          )}
+        </div>
         <p className="sr-only" aria-live="polite">{subtitle}</p>
       </section>
 
@@ -235,17 +298,17 @@ export function NeuralCorePage() {
         {(shownUser || shownReply) && (
           <div
             className="w-full max-w-3xl rounded-xl px-4 py-3 text-sm max-h-[22vh] overflow-y-auto"
-            style={{ background: 'rgba(20,14,4,0.72)', border: '1px solid #ffb73322', backdropFilter: 'blur(8px)' }}
+            style={{ background: 'rgba(12,14,20,0.72)', border: '1px solid #dfe6f522', backdropFilter: 'blur(8px)' }}
           >
             {shownUser && (
-              <p className="text-xs mb-1.5" style={{ color: '#c9a25a' }}>
+              <p className="text-xs mb-1.5" style={{ color: '#8d97ab' }}>
                 <span className="tracking-[0.2em] mr-2">VOCÊ</span>
                 {shownUser}
               </p>
             )}
             {shownReply && (
-              <p className="whitespace-pre-wrap leading-relaxed" style={{ color: '#fff3d6' }}>
-                <span className="text-xs tracking-[0.2em] mr-2" style={{ color: '#ffb733' }}>JARVIS</span>
+              <p className="whitespace-pre-wrap leading-relaxed" style={{ color: '#f2f5fb' }}>
+                <span className="text-xs tracking-[0.2em] mr-2" style={{ color: '#dfe6f5' }}>JARVIS</span>
                 {shownReply}
               </p>
             )}
@@ -253,7 +316,7 @@ export function NeuralCorePage() {
         )}
         <form
           className="w-full max-w-3xl flex items-center gap-2 rounded-full px-4 py-2"
-          style={{ background: 'rgba(20,14,4,0.8)', border: '1px solid #ffb73333', boxShadow: '0 0 24px #ffb73314' }}
+          style={{ background: 'rgba(12,14,20,0.8)', border: '1px solid #dfe6f533', boxShadow: '0 0 24px #dfe6f514' }}
           onSubmit={(e) => {
             e.preventDefault();
             void submit();
@@ -267,14 +330,14 @@ export function NeuralCorePage() {
             placeholder='Diga "Jarvis" ou digite um comando...'
             aria-label="Comando para o JARVIS"
             className="flex-1 bg-transparent outline-none text-sm placeholder:opacity-60"
-            style={{ color: '#fff3d6' }}
+            style={{ color: '#f2f5fb' }}
           />
           {busy || state === 'speaking' ? (
             <button type="button" onClick={stop} className="p-2 rounded-full cursor-pointer" style={{ color: '#ffb020' }} title="Parar">
               <Square size={16} />
             </button>
           ) : (
-            <button type="submit" disabled={!input.trim()} className="p-2 rounded-full cursor-pointer disabled:opacity-30" style={{ color: '#ffb733' }} title="Enviar">
+            <button type="submit" disabled={!input.trim()} className="p-2 rounded-full cursor-pointer disabled:opacity-30" style={{ color: '#dfe6f5' }} title="Enviar">
               <Send size={16} />
             </button>
           )}
@@ -307,7 +370,7 @@ function IconToggle({
       aria-pressed={on}
       title={title}
       className="flex items-center justify-center w-7 h-7 rounded-full cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
-      style={{ border: `1px solid ${on ? '#ffb73388' : '#ffb73322'}`, color: on ? '#ffb733' : '#5b7b8b', background: on ? '#ffb73314' : 'transparent' }}
+      style={{ border: `1px solid ${on ? '#dfe6f588' : '#dfe6f522'}`, color: on ? '#dfe6f5' : '#5b7b8b', background: on ? '#dfe6f514' : 'transparent' }}
     >
       {on ? iconOn : iconOff}
     </button>

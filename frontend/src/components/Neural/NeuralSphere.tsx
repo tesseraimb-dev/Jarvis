@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { VisualState } from '../../lib/jarvis-presence';
-import { webglAvailable } from './neural-scene';
-import { HoloCore } from './holo-core';
+import { ParticleCore, webglAvailable } from './particle-core';
 import { sceneFps, sceneQuality, usePerformanceStore } from '../../lib/jarvis-performance';
 
 /** Whether this window has focus (the sphere slows down in the background). */
@@ -33,7 +32,7 @@ interface NeuralSphereProps {
 /** The holographic JARVIS core. Owns one WebGL scene for its lifetime. */
 export function NeuralSphere({ state, levelSource, ambient, maxFps, fill, className }: NeuralSphereProps) {
   const hostRef = useRef<HTMLDivElement>(null);
-  const sceneRef = useRef<HoloCore | null>(null);
+  const sceneRef = useRef<ParticleCore | null>(null);
   const levelRef = useRef(levelSource);
   const [supported] = useState(() => (typeof document === 'undefined' ? false : webglAvailable()));
   const lightMode = usePerformanceStore((s) => s.lightMode);
@@ -47,10 +46,10 @@ export function NeuralSphere({ state, levelSource, ambient, maxFps, fill, classN
   useEffect(() => {
     const host = hostRef.current;
     if (!host || !supported) return;
-    let scene: HoloCore;
+    let scene: ParticleCore;
     try {
       const quality = sceneQuality(lightMode, window.devicePixelRatio);
-      scene = new HoloCore(host, { ambient, maxFps: fpsRef.current, fill, pixelRatio: quality.pixelRatio, antialias: quality.antialias });
+      scene = new ParticleCore(host, { ambient, maxFps: fpsRef.current, fill, pixelRatio: quality.pixelRatio, antialias: quality.antialias });
     } catch {
       return;
     }
@@ -87,7 +86,7 @@ export function NeuralSphere({ state, levelSource, ambient, maxFps, fill, classN
 
 /** CSS-only core for machines without WebGL. */
 function FallbackCore({ state }: { state: VisualState }) {
-  const color = state === 'error' ? '#ff5a2a' : '#ffb733';
+  const color = state === 'error' ? '#ff9a4d' : '#e8eeff';
   return (
     <div className="absolute inset-0 flex items-center justify-center" aria-hidden="true">
       <div
@@ -95,7 +94,7 @@ function FallbackCore({ state }: { state: VisualState }) {
         style={{
           width: '38vmin',
           height: '38vmin',
-          background: `radial-gradient(circle, ${color}cc 0%, #ff8a0055 35%, transparent 70%)`,
+          background: `radial-gradient(circle, ${color}cc 0%, #9aa8c855 35%, transparent 70%)`,
           boxShadow: `0 0 80px ${color}66`,
         }}
       />

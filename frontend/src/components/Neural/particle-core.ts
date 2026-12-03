@@ -18,6 +18,8 @@ export interface CoreOptions {
   ambient?: boolean;
   pixelRatio?: number;
   antialias?: boolean;
+  /** Number of particles (default 16000). */
+  particles?: number;
 }
 
 export interface CoreParams {
@@ -218,7 +220,7 @@ export class ParticleCore {
       uPointSize: { value: 2.6 },
     };
 
-    const data = buildCoreGeometry();
+    const data = buildCoreGeometry(options.particles);
     const geo = new THREE.BufferGeometry();
     // `position` is required by three.js; the shader places the points.
     geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(data.count * 3), 3));

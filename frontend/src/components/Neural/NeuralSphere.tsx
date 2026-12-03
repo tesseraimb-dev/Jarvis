@@ -37,7 +37,8 @@ export function NeuralSphere({ state, levelSource, ambient, maxFps, fill, classN
   const [supported] = useState(() => (typeof document === 'undefined' ? false : webglAvailable()));
   const lightMode = usePerformanceStore((s) => s.lightMode);
   const focused = useWindowFocused();
-  const fps = Math.min(maxFps ?? Infinity, sceneFps({ lightMode, state, focused, ambient }));
+  const queryFps = typeof window !== 'undefined' ? Number(new URLSearchParams(window.location.search).get('core_fps')) || Infinity : Infinity;
+  const fps = Math.min(maxFps ?? Infinity, queryFps, sceneFps({ lightMode, state, focused, ambient }));
   const fpsRef = useRef(fps);
   fpsRef.current = fps;
 
@@ -49,7 +50,10 @@ export function NeuralSphere({ state, levelSource, ambient, maxFps, fill, classN
     let scene: ParticleCore;
     try {
       const quality = sceneQuality(lightMode, window.devicePixelRatio);
-      scene = new ParticleCore(host, { ambient, maxFps: fpsRef.current, fill, pixelRatio: quality.pixelRatio, antialias: quality.antialias });
+      // ?core_particles=N / ?core_fps=N tune the core for performance checks.
+      const query = new URLSearchParams(window.location.search);
+      const particles = Number(query.get('core_particles')) || undefined;
+      scene = new ParticleCore(host, { ambient, maxFps: fpsRef.current, fill, pixelRatio: quality.pixelRatio, antialias: quality.antialias, particles });
     } catch {
       return;
     }

@@ -36,8 +36,12 @@ class FasterWhisperBackend(SpeechBackend):
         model_size: str = "base",
         device: str = "auto",
         compute_type: str = "float16",
+        cpu_threads: int = 0,
     ) -> None:
         self._model_size = model_size
+        # 0 lets CTranslate2 use every core; the always-on voice service caps
+        # it so a background transcription never starves the rest of the Mac.
+        self._cpu_threads = max(0, int(cpu_threads))
         self._device = device
         self._compute_type = compute_type
         self._model: Optional[WhisperModel] = None
@@ -89,10 +93,12 @@ class FasterWhisperBackend(SpeechBackend):
                 )
                 raise ImportError(self._last_error)
             compute_type = self._resolve_compute_type()
+            kwargs = {"cpu_threads": self._cpu_threads} if self._cpu_threads else {}
             self._model = WhisperModel(
                 self._model_size,
                 device=self._device,
                 compute_type=compute_type,
+                **kwargs,
             )
         self._last_error = None
         return self._model

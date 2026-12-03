@@ -181,7 +181,7 @@ export function NeuralCorePage() {
         <div className="flex items-center gap-4 min-w-0">
           <span className="flex items-center gap-1.5">
             <span
-              className="w-1.5 h-1.5 rounded-full jarvis-blink"
+              className={`w-1.5 h-1.5 rounded-full ${controls.visible ? 'jarvis-blink' : ''}`}
               style={{ background: connection === 'online' ? '#27e39a' : connection === 'offline' ? '#ff5a5a' : '#ffb020' }}
             />
             {connection === 'online' ? 'ONLINE' : connection === 'offline' ? 'OFFLINE' : 'CONECTANDO'}

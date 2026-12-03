@@ -77,6 +77,8 @@ VOICE_HINT = (
 CONTEXT_TTL_SECONDS = 600
 MAX_CONTEXT_TURNS = 10
 MAX_SPOKEN_CHARS = 900
+# Seconds at the start of each utterance checked for the wake word.
+WAKE_PROBE_SECONDS = 1.8
 
 MAC_CHIME = "/System/Library/Sounds/Tink.aiff"
 MAC_ERROR_SOUND = "/System/Library/Sounds/Basso.aiff"
@@ -468,7 +470,7 @@ class Transcriber:
         self.model_size = model_size
         self.language = language or None
         self._backend = FasterWhisperBackend(
-            model_size=model_size, device="auto", compute_type="int8"
+            model_size=model_size, device="auto", compute_type="int8", cpu_threads=2
         )
 
     def warm_up(self) -> None:
@@ -592,6 +594,12 @@ class VoiceService:
         return audio
 
     def run(self) -> int:
+        # Background service: lower priority so transcriptions never compete
+        # with the app, the model or whatever the user is doing.
+        try:
+            os.nice(10)
+        except (AttributeError, OSError):
+            pass
         signal.signal(signal.SIGTERM, self.stop)
         signal.signal(signal.SIGINT, self.stop)
         self.client = BackendClient(self.base_url, self.api_key)
@@ -668,11 +676,7 @@ class VoiceService:
                 continue
             t0 = time.monotonic()
             try:
-                text = (
-                    self.transcriber.transcribe(pcm_to_wav(utterance))
-                    if self.transcriber
-                    else ""
-                )
+                text = self._wake_transcript(utterance)
             except Exception as exc:  # noqa: BLE001
                 logger.warning("Falha na transcrição: %s", exc)
                 continue
@@ -694,6 +698,24 @@ class VoiceService:
                 self._last_activation = time.monotonic()
                 self.mic.flush()
                 detector.reset()
+
+    def _wake_transcript(self, utterance: np.ndarray) -> str:
+        """Transcript of ``utterance`` if it starts with the wake word, else
+        the transcript of its start (which then does not match).
+
+        "Jarvis" comes first, so only the first WAKE_PROBE_SECONDS are
+        transcribed for every sound the microphone picks up; the whole
+        utterance is transcribed only when the wake word is there.
+        """
+        if not self.transcriber:
+            return ""
+        probe_len = int(SAMPLE_RATE * WAKE_PROBE_SECONDS)
+        if len(utterance) <= probe_len + SAMPLE_RATE // 2:
+            return self.transcriber.transcribe(pcm_to_wav(utterance))
+        head = self.transcriber.transcribe(pcm_to_wav(utterance[:probe_len]))
+        if not match_wake_word(head).matched:
+            return head
+        return self.transcriber.transcribe(pcm_to_wav(utterance))
 
     # -- one interaction ------------------------------------------------------------
 

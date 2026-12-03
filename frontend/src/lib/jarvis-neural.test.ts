@@ -170,8 +170,9 @@ describe('neural scene', () => {
 describe('light mode', () => {
   it('slows the core while the model works and in the background', async () => {
     const { sceneFps, sceneQuality } = await import('./jarvis-performance');
-    expect(sceneFps({ lightMode: true, state: 'standby', focused: true })).toBe(30);
-    expect(sceneFps({ lightMode: true, state: 'thinking', focused: true })).toBe(20);
+    expect(sceneFps({ lightMode: true, state: 'standby', focused: true })).toBe(20);
+    expect(sceneFps({ lightMode: true, state: 'speaking', focused: true })).toBe(30);
+    expect(sceneFps({ lightMode: true, state: 'thinking', focused: true })).toBe(15);
     expect(sceneFps({ lightMode: true, state: 'speaking', focused: false })).toBe(8);
     expect(sceneFps({ lightMode: false, state: 'thinking', focused: true })).toBe(60);
     expect(sceneQuality(true, 2)).toEqual({ particles: 2200, pixelRatio: 1, antialias: false });

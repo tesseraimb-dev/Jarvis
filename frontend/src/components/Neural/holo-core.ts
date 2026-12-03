@@ -268,11 +268,13 @@ export class HoloCore {
 
     this.renderer = new THREE.WebGLRenderer({
       antialias: options.antialias ?? false,
-      alpha: true,
+      // Opaque: macOS composites a transparent WebGL layer over the page on
+      // every frame, which cost more than drawing the sphere itself.
+      alpha: false,
       powerPreference: 'low-power',
     });
     this.renderer.setPixelRatio(options.pixelRatio ?? 1);
-    this.renderer.setClearColor(0x000000, 0);
+    this.renderer.setClearColor(0x030303, 1);
     this.renderer.domElement.style.display = 'block';
     this.renderer.domElement.setAttribute('aria-hidden', 'true');
     container.appendChild(this.renderer.domElement);

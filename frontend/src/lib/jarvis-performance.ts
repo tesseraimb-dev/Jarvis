@@ -59,6 +59,9 @@ export function sceneFps(opts: {
   if (ambient) return lightMode ? 20 : 30;
   if (!lightMode) return 60;
   // Leave the GPU to the model while it is generating.
-  if (state === 'thinking' || state === 'searching') return 20;
-  return 30;
+  if (state === 'thinking' || state === 'searching') return 15;
+  // Voice reacts to loudness: keep it smooth while listening or speaking.
+  if (state === 'listening' || state === 'speaking') return 30;
+  // The slow standby rotation looks the same at 20 fps.
+  return 20;
 }

@@ -181,6 +181,7 @@ attribute float aLayer;
 attribute float aSeed;
 uniform float uTime;
 uniform float uScale;
+uniform float uLevel;
 varying float vSeed;
 varying float vDepth;
 mat3 rotY(float a){float c=cos(a),s=sin(a);return mat3(c,0.,-s,0.,1.,0.,s,0.,c);}
@@ -191,7 +192,9 @@ void main(){
   float a = uTime * (0.45 + aLayer * 0.22) * dir;
   vec3 p = rotY(a) * position;
   p = rotX(sin(uTime * 0.3 + aLayer) * 0.18 * dir) * p;
-  p *= uScale;
+  // Speaking: outer layers swell more than inner ones, so the sphere seems
+  // to move with the voice.
+  p *= uScale * (1.0 + uLevel * (0.04 + 0.05 * aLayer));
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
   vSeed = aSeed;
   vDepth = clamp(0.5 - p.z * 0.45, 0.25, 1.0);
@@ -250,6 +253,8 @@ export class HoloCore {
   private target: HoloParams = { ...HOLO_STATE_PARAMS.standby };
   private level = 0;
   private levelTarget = 0;
+  private hover = 0;
+  private hoverTarget = 0;
   private time = 0;
   private last = 0;
   private lastRender = 0;
@@ -260,6 +265,17 @@ export class HoloCore {
   private ambient: boolean;
   private resizeObserver: ResizeObserver | null = null;
   private onVisibility = () => this.handleVisibility();
+  /** Grow while the pointer is over the sphere. */
+  private onPointer = (e: PointerEvent) => {
+    const rect = this.container.getBoundingClientRect();
+    const dx = e.clientX - (rect.left + rect.width / 2);
+    const dy = e.clientY - (rect.top + rect.height / 2);
+    const radius = (Math.min(rect.width, rect.height) * this.fill) / 2;
+    this.hoverTarget = Math.hypot(dx, dy) < radius ? 1 : 0;
+  };
+  private onPointerLeave = () => {
+    this.hoverTarget = 0;
+  };
 
   constructor(private container: HTMLElement, options: HoloCoreOptions = {}) {
     this.maxFps = options.maxFps ?? 30;
@@ -285,6 +301,7 @@ export class HoloCore {
     this.uniforms = {
       uTime: { value: 0 },
       uScale: { value: 1 },
+      uLevel: { value: 0 },
       uGlow: { value: this.current.glow },
       uFlicker: { value: this.current.flicker },
       uError: { value: 0 },
@@ -336,6 +353,10 @@ export class HoloCore {
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(container);
     document.addEventListener('visibilitychange', this.onVisibility);
+    if (!this.ambient) {
+      window.addEventListener('pointermove', this.onPointer, { passive: true });
+      document.documentElement.addEventListener('pointerleave', this.onPointerLeave);
+    }
   }
 
   setState(state: VisualState) {
@@ -371,6 +392,8 @@ export class HoloCore {
     this.stop();
     this.resizeObserver?.disconnect();
     document.removeEventListener('visibilitychange', this.onVisibility);
+    window.removeEventListener('pointermove', this.onPointer);
+    document.documentElement.removeEventListener('pointerleave', this.onPointerLeave);
     for (const d of this.disposables) d.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();
@@ -417,13 +440,15 @@ export class HoloCore {
     c.flicker += (t.flicker - c.flicker) * ease;
     c.error += (t.error - c.error) * ease;
     this.level += (this.levelTarget - this.level) * (1 - Math.exp(-dt * 12));
+    this.hover += (this.hoverTarget - this.hover) * (1 - Math.exp(-dt * 6));
 
     this.time += dt * c.speed;
     const breath = 0.5 + 0.5 * Math.sin(now / 1000 * 1.2);
     const u = this.uniforms;
     u.uTime.value = this.time;
-    u.uScale.value = 1 + this.level * 0.06;
-    u.uGlow.value = c.glow * (0.92 + 0.08 * breath) + this.level * 0.35;
+    u.uScale.value = 1 + this.hover * 0.12 + this.level * 0.1;
+    u.uLevel.value = this.level;
+    u.uGlow.value = c.glow * (0.92 + 0.08 * breath) + this.level * 0.35 + this.hover * 0.15;
     u.uFlicker.value = c.flicker;
     u.uError.value = c.error;
     this.glow.scale.setScalar(0.95 + 0.15 * breath * c.glow + this.level * 0.6);

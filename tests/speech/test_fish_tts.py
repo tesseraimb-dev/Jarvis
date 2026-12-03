@@ -1,0 +1,76 @@
+"""fish.audio voice: request shape, disk cache and the local fallback."""
+
+from __future__ import annotations
+
+import io
+import json
+import wave
+
+import httpx
+
+from openjarvis.core.registry import TTSRegistry
+from openjarvis.speech.fish_tts import FishTTSBackend
+from openjarvis.speech.tts import TTSBackend, TTSResult
+
+SETTINGS = {"api_key": "k", "reference_id": "voz123", "model": "s1"}
+
+
+def _wav() -> bytes:
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(44100)
+        wf.writeframes(b"\x00\x00" * 4410)
+    return buf.getvalue()
+
+
+def _backend(tmp_path, handler) -> FishTTSBackend:
+    b = FishTTSBackend(settings=dict(SETTINGS), cache=tmp_path)
+    b._client = httpx.Client(transport=httpx.MockTransport(handler))
+    return b
+
+
+def test_request_and_cache(tmp_path):
+    calls = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        return httpx.Response(200, content=_wav())
+
+    b = _backend(tmp_path, handler)
+    assert b.health()
+    first = b.synthesize("Pronto, abri a calculadora.")
+    second = b.synthesize("Pronto, abri a calculadora.")
+    assert len(calls) == 1  # the second time comes from the cache
+    body = json.loads(calls[0].content)
+    assert body["reference_id"] == "voz123" and body["format"] == "wav"
+    assert calls[0].headers["authorization"] == "Bearer k"
+    assert calls[0].headers["model"] == "s1"
+    assert first.metadata["cached"] is False and second.metadata["cached"] is True
+    assert abs(second.duration_seconds - 0.1) < 0.01
+
+
+def test_falls_back_to_piper_when_offline(tmp_path, monkeypatch):
+    class FakePiper(TTSBackend):
+        backend_id = "piper"
+
+        def synthesize(self, text, *, voice_id="", speed=1.0, output_format="wav"):
+            return TTSResult(audio=b"local", format="wav", metadata={"backend": "piper"})
+
+        def available_voices(self):
+            return []
+
+        def health(self):
+            return True
+
+    def offline(request):
+        raise httpx.ConnectError("offline")
+
+    monkeypatch.setattr(TTSRegistry, "get", classmethod(lambda cls, key: FakePiper))
+    assert _backend(tmp_path, offline).synthesize("Olá.").audio == b"local"
+
+
+def test_not_ready_without_key(tmp_path):
+    b = FishTTSBackend(settings={"api_key": "", "reference_id": "", "model": "s1"}, cache=tmp_path)
+    assert not b.health()

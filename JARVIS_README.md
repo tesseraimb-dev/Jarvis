@@ -52,6 +52,25 @@ modelo. Pedidos compostos (*"abra o relatório e me resuma"*) vão para o modelo
 O JARVIS só diz que fez algo depois de a ação ter funcionado. Se falhar, ele
 avisa.
 
+### Apps da Apple
+
+* *"Crie um evento amanhã às 10h: reunião de vendas"*, *"quais são meus eventos de hoje?"*
+* *"Lembre-me amanhã às 9h de ligar para o banco"*, *"quais lembretes tenho?"*
+* *"Crie uma nota: ideias para o fim de semana"*
+* Instantâneos, sem passar pelo modelo: *"pausa a música"*, *"toca música"*,
+  *"próxima"*, *"aumenta o volume"*, *"volume em 30"*, *"silencia"*.
+
+Na primeira vez que o JARVIS controla cada app, o macOS pergunta se ele pode;
+clique em **OK**. Se algo falhar, o JARVIS diz o erro real; ele nunca diz que
+fez algo que não aconteceu.
+
+### Voz
+
+A voz é a `faber` (Piper, local) com o estilo JARVIS: mais grave, levemente
+metálica e robótica. Ajuste em `~/.openjarvis/jarvis_voice_style.json`:
+`{"pitch": 0.86, "metallic": 0.3, "robot": 0.1, "bass": 0.35, "echo": 0.1}`
+(`pitch` menor = mais grave; `{"enabled": false}` volta à voz pura).
+
 ### Digitar
 
 Use a barra de comando embaixo da esfera. A resposta usa o mesmo modelo e as
@@ -194,7 +213,21 @@ coordenadas da cidade são enviadas). Sem internet, ele avisa que não conseguiu
 * Nome e cidade: `~/.openjarvis/jarvis_greeting.json`
 * Desligar: `.venv/bin/jarvis greet uninstall`
 
-### 4.3 Permissões sem repetir a cada versão
+### 4.3 Comandos pelo iPhone (base)
+
+O Mac aceita pedidos de fora por `POST /v1/jarvis/remote/command`, com o
+cabeçalho `Authorization: Bearer <token>` e o corpo `{"texto": "..."}`. A
+resposta vem em `{"resposta": "..."}`. O pedido passa pelo mesmo caminho da
+voz: ações instantâneas, depois o modelo com todas as ferramentas.
+
+* Criar o token: `.venv/bin/jarvis remote token` (fica em `~/.openjarvis/remote_token`).
+* Desligar: `.venv/bin/jarvis remote off`.
+* O servidor continua ouvindo só o próprio Mac. Para o iPhone alcançá-lo, falta
+  escolher a rede: Tailscale (recomendado, funciona fora de casa) ou a rede de
+  casa. Depois, um Atalho da Siri "Jarvis" (ditar texto → obter conteúdo da URL →
+  falar texto) ou uma ponte de ligação usam esta rota.
+
+### 4.4 Permissões sem repetir a cada versão
 
 O app é assinado sem certificado da Apple, e cada nova compilação parece um app
 novo para o macOS, que pede o microfone outra vez. Para assinar sempre com o

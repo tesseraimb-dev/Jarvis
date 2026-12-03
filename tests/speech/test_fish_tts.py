@@ -80,11 +80,11 @@ def test_voice_is_read_from_the_users_agent():
     from openjarvis.speech.fish_tts import agent_voice
 
     def handler(request: httpx.Request) -> httpx.Response:
-        assert request.url.path == "/v1/agent/agents/ag1"
         assert request.headers["authorization"] == "Bearer k"
-        return httpx.Response(
-            200, json={"id": "ag1", "published": {"config": {"voice": {"voice_id": "v9", "tts_model": "s2.1-pro"}}}}
-        )
+        if request.url.path == "/v1/agent/agents/ag1/versions":
+            return httpx.Response(200, json={"versions": [{"version_number": 1, "is_live": False}, {"version_number": 2, "is_live": True}]})
+        assert request.url.path == "/v1/agent/agents/ag1/versions/2"
+        return httpx.Response(200, json={"config": {"voice": {"voice_id": "v9", "tts_model": "drama-3"}}})
 
     client = httpx.Client(transport=httpx.MockTransport(handler))
-    assert agent_voice("k", "ag1", client=client) == {"reference_id": "v9", "model": "s2.1-pro"}
+    assert agent_voice("k", "ag1", client=client) == {"reference_id": "v9", "model": "drama-3"}

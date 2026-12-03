@@ -58,27 +58,40 @@ def _read_json(path: Path) -> Dict[str, Any]:
         return {}
 
 
+def _find_voice(node: Any) -> Optional[Dict[str, str]]:
+    stack = [node]
+    while stack:
+        item = stack.pop()
+        if isinstance(item, dict):
+            voice = item.get("voice")
+            if isinstance(voice, dict) and voice.get("voice_id"):
+                return {"reference_id": str(voice["voice_id"]), "model": str(voice.get("tts_model") or "")}
+            stack.extend(item.values())
+        elif isinstance(item, list):
+            stack.extend(item)
+    return None
+
+
 def agent_voice(api_key: str, agent_id: str, *, client: Any = None) -> Dict[str, str]:
-    """The voice (voice.voice_id) and TTS model of the user's fish.audio agent."""
+    """The voice (config.voice.voice_id) and TTS model of the user's agent,
+    from its live published version."""
     import httpx
 
     http = client or httpx.Client(timeout=10.0)
-    resp = http.get(AGENT_URL.format(agent_id=agent_id), headers={"Authorization": f"Bearer {api_key}"})
+    headers = {"Authorization": f"Bearer {api_key}"}
+    base = AGENT_URL.format(agent_id=agent_id)
+    resp = http.get(f"{base}/versions", headers=headers)
     resp.raise_for_status()
-    body = resp.json()
-    # The agent may come wrapped (e.g. {"agent": {...}}) or with its config
-    # under the published version; look for the voice block wherever it is.
-    stack = [body]
-    while stack:
-        node = stack.pop()
-        if isinstance(node, dict):
-            voice = node.get("voice")
-            if isinstance(voice, dict) and voice.get("voice_id"):
-                return {"reference_id": str(voice["voice_id"]), "model": str(voice.get("tts_model") or "")}
-            stack.extend(node.values())
-        elif isinstance(node, list):
-            stack.extend(node)
-    raise ValueError("o agente não tem uma voz configurada")
+    versions = resp.json().get("versions") or []
+    if not versions:
+        raise ValueError("o agente ainda não tem versão publicada")
+    live = next((v for v in versions if v.get("is_live")), versions[0])
+    detail = http.get(f"{base}/versions/{live['version_number']}", headers=headers)
+    detail.raise_for_status()
+    found = _find_voice(detail.json())
+    if not found:
+        raise ValueError("o agente não tem uma voz configurada")
+    return found
 
 
 def load_settings(path: Optional[Path] = None) -> Dict[str, str]:

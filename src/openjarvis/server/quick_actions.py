@@ -14,8 +14,8 @@ import uuid
 from dataclasses import dataclass
 from typing import Any, Dict, Optional
 
-_OPEN = r"abr[ae]|abrir|abre|inici[ae]|iniciar|lanc[ae]|execut[ae]|mostr[ae]|entr[ae] n[oa]|v[aá] para|acess[ae]|open"
-_CLOSE = r"fech[ae]|fechar|encerr[ae]|encerrar|sa[ií]a d[oa]|quit|close"
+_OPEN = r"abr[aeio]|abrir|abre|inici[ae]|iniciar|lanc[ae]|execut[ae]|mostr[ae]|entr[ae] n[oa]|v[aá] para|acess[ae]|open"
+_CLOSE = r"fech[aeo]|fechei|fechar|encerr[ae]|encerrar|sa[ií]a d[oa]|quit|close"
 _PREFIX = r"^(?:(?:ok|ei|e a[ií]|oi)\s*,?\s*)?(?:jarvis\s*[,.!]?\s*)?(?:(?:por favor|pfv|pode|voc[eê] pode|consegue)\s*,?\s*)?"
 _SUFFIX = r"\s*(?:,?\s*(?:por favor|pfv|agora|pra mim|para mim))?\s*[.!?]*$"
 
@@ -52,8 +52,14 @@ def match_quick_action(text: str) -> Optional[QuickAction]:
     text = _CONFIRM_TAIL.sub("", text).strip()
     if not text or len(text) > 120 or "\n" in text or _COMPLEX.search(text):
         return None
+    candidates = [text]
+    # The wake word is often misheard ("Cheers, abro navegador"): also try
+    # without a single leading word followed by a comma.
+    lead = re.match(r"^[^\s,]{2,12}\s*,\s*(?P<rest>.+)$", text)
+    if lead:
+        candidates.append(lead.group("rest"))
     for regex, tool, key in ((_CLOSE_RE, "mac_close_app", "app"), (_OPEN_RE, "mac_open", "target")):
-        m = regex.match(text)
+        m = next((r for r in (regex.match(c) for c in candidates) if r), None)
         if not m:
             continue
         target = m.group("target").strip(" ,.;:")

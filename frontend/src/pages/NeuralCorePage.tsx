@@ -97,6 +97,24 @@ function useNow(): { time: string; date: string } {
   };
 }
 
+/** How long a reply stays on screen before it fades away. */
+const REPLY_VISIBLE_MS = 7000;
+
+/** True for `ms` after `value` last changed, and never while `busy`. */
+function useBriefly(value: string, busy: boolean, ms: number): boolean {
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    if (busy || !value) {
+      setVisible(false);
+      return;
+    }
+    setVisible(true);
+    const id = setTimeout(() => setVisible(false), ms);
+    return () => clearTimeout(id);
+  }, [value, busy, ms]);
+  return visible;
+}
+
 function useClock(): string {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
@@ -195,6 +213,9 @@ export function NeuralCorePage() {
   const showRemote = Boolean(remote.transcript || remote.response) && remoteAt > (exchange?.at ?? 0);
   const shownUser = showRemote ? remote.transcript : exchange?.user ?? '';
   const shownReply = showRemote ? remote.response : exchange?.reply ?? '';
+  // The last exchange shows briefly after a reply, then gets out of the way
+  // of the core and the clock; while JARVIS works, the core shows the state.
+  const replyVisible = useBriefly(shownReply, busy || state === 'thinking' || state === 'searching', REPLY_VISIBLE_MS);
   const subtitle =
     state === 'error'
       ? remote.error || usePresenceStore.getState().local.error || (connection === 'offline' ? 'Servidor indisponível' : '')
@@ -295,9 +316,9 @@ export function NeuralCorePage() {
         className="absolute bottom-0 inset-x-0 z-10 px-5 pb-5 pt-2 flex flex-col items-center gap-3 transition-opacity duration-500"
         style={{ opacity: controls.visible ? 1 : 0, pointerEvents: controls.visible ? 'auto' : 'none' }}
       >
-        {(shownUser || shownReply) && (
+        {replyVisible && (shownUser || shownReply) && (
           <div
-            className="w-full max-w-3xl rounded-xl px-4 py-3 text-sm max-h-[22vh] overflow-y-auto"
+            className="w-full max-w-3xl rounded-xl px-4 py-3 text-sm max-h-[14vh] overflow-y-auto"
             style={{ background: 'rgba(12,14,20,0.72)', border: '1px solid #dfe6f522', backdropFilter: 'blur(8px)' }}
           >
             {shownUser && (

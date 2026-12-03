@@ -16,6 +16,8 @@ from openjarvis.server.quick_actions import QuickAction, match_quick_action, rep
         ("pode abrir o Spotify, por favor?", "mac_open", "o Spotify"),
         ("feche a Calculadora", "mac_close_app", "a Calculadora"),
         ("Encerre o Safari agora", "mac_close_app", "o Safari"),
+        ("Cheers, abro navegador.", "mac_open", "navegador"),
+        ("abri o Spotify", "mac_open", "o Spotify"),
         ("Abra a pasta Downloads e depois me diga o que fez", "mac_open", "a pasta Downloads"),
         ("abra o site do g1 e me avise quando abrir", "mac_open", "o site do g1"),
     ],

@@ -155,23 +155,40 @@ def reply_for(action: QuickAction, ok: bool, content: str) -> str:
 
 
 _CLAIM = re.compile(
-    r"\b(abri|abert[oa]s?|fechei|fechad[oa]s?|iniciei|executei|encerrei)\b",
+    r"\b(abri|abert[oa]s?|fechei|fechad[oa]s?|iniciei|executei|encerrei|"
+    r"criei|criad[oa]s?|agendei|agendad[oa]s?|adicionei|adicionad[oa]s?|anotei|"
+    r"lembrete|evento|nota|volume|tocando|pausad[oa]|aqui est[aã]o)\b",
     re.IGNORECASE,
 )
-_ACTION_TOOLS = frozenset({"mac_open", "mac_close_app", "shell_exec"})
+_ACTION_TOOLS = frozenset({"mac_open", "mac_close_app", "shell_exec", "apple_app"})
 HONEST_FALLBACK = (
     "Não consegui confirmar que essa ação foi feita. Tente de forma direta, "
     "por exemplo: \"abra a pasta Downloads\"."
 )
 
 
+def _clean(text: str) -> str:
+    from openjarvis.tools.apple_apps import DONE as APPLE_DONE
+    from openjarvis.tools.mac_control import DONE_HINT
+
+    return str(text).replace(DONE_HINT, "").replace(APPLE_DONE, "").strip()
+
+
 def guard_unperformed_claim(reply: str, tool_results) -> str:
-    """Replace a reply that claims an action no tool performed in this turn."""
-    if not reply or not _CLAIM.search(reply):
+    """Never pass on an action or a result that did not happen.
+
+    * Action tools ran but all failed: say the real error instead of the
+      model's text (small models tend to report success anyway).
+    * The reply claims an action or lists results while no action tool
+      succeeded in this turn: replace it with an honest notice.
+    """
+    results = [r for r in (tool_results or []) if getattr(r, "tool_name", "") in _ACTION_TOOLS]
+    succeeded = [r for r in results if getattr(r, "success", False)]
+    if results and not succeeded:
+        last = _clean(getattr(results[-1], "content", "")) or "a ação falhou"
+        return f"Não consegui concluir: {last}"
+    if not reply or not _CLAIM.search(reply) or succeeded:
         return reply
-    for result in tool_results or []:
-        if getattr(result, "tool_name", "") in _ACTION_TOOLS and getattr(result, "success", False):
-            return reply
     return HONEST_FALLBACK
 
 

@@ -106,3 +106,18 @@ def test_guard_replaces_claims_no_tool_performed():
     assert guard_unperformed_claim("A pasta Downloads foi aberta.", searched) == HONEST_FALLBACK
     assert guard_unperformed_claim("A pasta Downloads foi aberta.", opened) == "A pasta Downloads foi aberta."
     assert guard_unperformed_claim("A capital da Itália é Roma.", []) == "A capital da Itália é Roma."
+
+
+def test_failed_actions_are_reported_not_hidden():
+    from types import SimpleNamespace
+
+    from openjarvis.server.quick_actions import guard_unperformed_claim
+
+    failed = [SimpleNamespace(tool_name="apple_app", success=False, content="O app demorou demais para responder.")]
+    assert guard_unperformed_claim("O lembrete foi criado para amanhã às 9h.", failed) == (
+        "Não consegui concluir: O app demorou demais para responder."
+    )
+    # Inventing calendar results without any tool is replaced too.
+    assert "Não consegui confirmar" in guard_unperformed_claim("Aqui estão os eventos de hoje: Reunião às 14h", [])
+    ok = [SimpleNamespace(tool_name="apple_app", success=True, content="Lembrete criado: X.")]
+    assert guard_unperformed_claim("O lembrete foi criado.", ok) == "O lembrete foi criado."

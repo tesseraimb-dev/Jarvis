@@ -29,3 +29,50 @@ def off() -> None:
     if path.exists():
         path.unlink()
     click.echo("Comandos remotos desligados.")
+
+
+def _tailscale_url() -> str:
+    """https://<this Mac>.<tailnet>.ts.net, from the Tailscale app."""
+    import json
+    import subprocess
+
+    out = subprocess.run(
+        ["/Applications/Tailscale.app/Contents/MacOS/Tailscale", "status", "--json"],
+        capture_output=True,
+        text=True,
+        timeout=15,
+    ).stdout
+    name = json.loads(out)["Self"]["DNSName"].rstrip(".")
+    return f"https://{name}"
+
+
+@remote.command()
+@click.option("--falar-no-mac", is_flag=True, help="O Mac também fala a resposta.")
+def shortcut(falar_no_mac: bool) -> None:
+    """Gera o Atalho da Siri "Jarvis" assinado e salva no iCloud Drive."""
+    import subprocess
+    import tempfile
+    from pathlib import Path
+
+    from openjarvis.server.remote_routes import create_token
+    from openjarvis.voice.ios_shortcut import build_shortcut
+
+    url = _tailscale_url() + "/v1/jarvis/remote/command"
+    data = build_shortcut(url, create_token(), speak_on_mac=falar_no_mac)
+    icloud = Path.home() / "Library" / "Mobile Documents" / "com~apple~CloudDocs"
+    target_dir = icloud if icloud.is_dir() else Path.home() / "Desktop"
+    target = target_dir / "Jarvis.shortcut"
+    with tempfile.TemporaryDirectory() as tmp:
+        raw = Path(tmp) / "Jarvis.shortcut"
+        raw.write_bytes(data)
+        res = subprocess.run(
+            ["shortcuts", "sign", "--mode", "anyone", "--input", str(raw), "--output", str(target)],
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+    if res.returncode != 0:
+        raise click.ClickException(f"A assinatura do atalho falhou: {res.stderr.strip() or res.stdout.strip()}")
+    target.chmod(0o600)
+    click.echo(f"Atalho salvo em {target}")
+    click.echo(f"Endereço: {url}")

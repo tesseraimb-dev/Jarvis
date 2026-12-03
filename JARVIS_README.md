@@ -194,7 +194,23 @@ coordenadas da cidade são enviadas). Sem internet, ele avisa que não conseguiu
 * Nome e cidade: `~/.openjarvis/jarvis_greeting.json`
 * Desligar: `.venv/bin/jarvis greet uninstall`
 
-### 4.3 Permissões sem repetir a cada versão
+### 4.3 Agente de voz do fish.audio
+
+Com a chave configurada, dizer **"Jarvis"** abre uma conversa com o seu agente
+do fish.audio (ID `4b3005e7a9f648dbacc0d9f95b5f8cc7`). Pedidos curtos de abrir
+ou fechar continuam locais e instantâneos. O botão **CONVERSAR** no Núcleo abre
+e encerra a conversa à mão.
+
+* A chave fica só no Mac, em `~/.openjarvis/fish_audio.json`:
+  `{"api_key": "...", "agent_id": "4b3005e7a9f648dbacc0d9f95b5f8cc7"}`.
+  O servidor cria cada sessão; a chave nunca vai para a tela.
+* Para voltar à voz local, acrescente `"agent_enabled": false` nesse arquivo.
+* O agente controla o Mac por três ferramentas do tipo **client**, que
+  precisam estar cadastradas no painel do agente: `mac_open`,
+  `mac_close_app` e `mac_find_files`.
+* Depende de internet e de créditos de Agent no fish.audio.
+
+### 4.4 Permissões sem repetir a cada versão
 
 O app é assinado sem certificado da Apple, e cada nova compilação parece um app
 novo para o macOS, que pede o microfone outra vez. Para assinar sempre com o

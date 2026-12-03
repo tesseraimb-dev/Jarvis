@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import sys
 import os
 import tempfile
 from inspect import signature
@@ -180,7 +181,21 @@ class FasterWhisperBackend(SpeechBackend):
         )
 
     def health(self) -> bool:
-        """Check if model is loaded or loadable."""
+        """Whether transcription is available.
+
+        On macOS (CPU, int8) only checks that faster-whisper is installed:
+        loading the model here made every server start hold a second Whisper
+        in memory next to the voice service's own; it loads on first use.
+        Elsewhere the model is loaded, so GPU library errors (e.g. a missing
+        CUDA DLL) are caught before the backend is picked.
+        """
+        if self._model is not None:
+            return True
+        if sys.platform == "darwin":
+            if WhisperModel is None:
+                self._last_error = "faster-whisper is not installed. Install with: uv sync --extra desktop"
+                return False
+            return True
         try:
             self._ensure_model()
             return True

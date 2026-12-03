@@ -173,6 +173,16 @@ def test_faster_whisper_health_captures_load_error():
         assert "missing cublas64_12.dll" in (backend.last_error() or "")
 
 
+def test_faster_whisper_health_does_not_load_the_model_on_macos(monkeypatch):
+    import openjarvis.speech.faster_whisper as fw
+
+    monkeypatch.setattr(fw.sys, "platform", "darwin")
+    with patch("openjarvis.speech.faster_whisper.WhisperModel") as model_cls:
+        backend = FasterWhisperBackend()
+        assert backend.health() is True
+        model_cls.assert_not_called()
+
+
 def test_faster_whisper_supported_formats():
     """Backend supports standard audio formats."""
     with patch("openjarvis.speech.faster_whisper.WhisperModel"):

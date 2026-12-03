@@ -31,7 +31,11 @@ class DaemonServer(uvicorn.Server):
 
 def run_server(app: Any, *, host: str, port: int, log_level: str = "info") -> None:
     server = DaemonServer(
-        uvicorn.Config(app, host=host, port=port, log_level=log_level)
+        # Long-lived streams (the core's presence events) must not hold a
+        # shutdown or restart forever.
+        uvicorn.Config(
+            app, host=host, port=port, log_level=log_level, timeout_graceful_shutdown=3
+        )
     )
     try:
         server.run()

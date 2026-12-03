@@ -19,8 +19,8 @@ from openjarvis.tools.mac_control import (
 @pytest.mark.parametrize(
     ("spoken", "app"),
     [
-        ("navegador", "Safari"),
-        ("o navegador", "Safari"),
+        ("navegador", "Google Chrome"),
+        ("o navegador", "Google Chrome"),
         ("Calculadora", "Calculator"),
         ("a calculadora", "Calculator"),
         ("Calendário", "Calendar"),
@@ -65,11 +65,28 @@ def test_open_app_by_portuguese_name(monkeypatch, on_mac):
     assert rec.calls == [["open", "-a", "Calculator"]]
 
 
-def test_open_site(monkeypatch, on_mac):
+def test_open_site_in_chrome(monkeypatch, on_mac):
     rec = _Recorder([(0, "")])
     monkeypatch.setattr(mac_control, "_run", rec)
+    monkeypatch.setattr(mac_control, "browser_args", lambda: ["-a", "Google Chrome"])
+    assert MacOpenTool().execute(target="youtube.com").success
+    assert rec.calls == [["open", "-a", "Google Chrome", "https://youtube.com"]]
+
+
+def test_open_site_without_chrome_uses_the_default_browser(monkeypatch, on_mac):
+    rec = _Recorder([(0, "")])
+    monkeypatch.setattr(mac_control, "_run", rec)
+    monkeypatch.setattr(mac_control, "browser_args", lambda: [])
     assert MacOpenTool().execute(target="youtube.com").success
     assert rec.calls == [["open", "https://youtube.com"]]
+
+
+def test_navegador_opens_chrome(monkeypatch, on_mac):
+    rec = _Recorder([(0, "")])
+    monkeypatch.setattr(mac_control, "_run", rec)
+    monkeypatch.setattr(mac_control, "browser_args", lambda: ["-a", "Google Chrome"])
+    assert MacOpenTool().execute(target="o navegador").success
+    assert rec.calls == [["open", "-a", "Google Chrome"]]
 
 
 def test_site_by_name_opens_the_web(monkeypatch, on_mac):

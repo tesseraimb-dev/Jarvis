@@ -19,11 +19,23 @@ from openjarvis.core.registry import ToolRegistry
 from openjarvis.core.types import ToolResult
 from openjarvis.tools._stubs import BaseTool, ToolSpec
 
+# The user's browser: "navegador" and every site open in it.
+DEFAULT_BROWSER = os.environ.get("JARVIS_BROWSER", "Google Chrome")
+
+
+def browser_args() -> List[str]:
+    """``open`` arguments for the user's browser, if it is installed."""
+    for root in ("/Applications", str(Path.home() / "Applications")):
+        if Path(root, f"{DEFAULT_BROWSER}.app").exists():
+            return ["-a", DEFAULT_BROWSER]
+    return []  # fall back to the system default browser
+
+
 # Portuguese (and common) names for macOS apps -> the app's real name.
 APP_ALIASES = {
-    "navegador": "Safari",
-    "browser": "Safari",
-    "internet": "Safari",
+    "navegador": "Google Chrome",
+    "browser": "Google Chrome",
+    "internet": "Google Chrome",
     "safari": "Safari",
     "chrome": "Google Chrome",
     "google chrome": "Google Chrome",
@@ -265,14 +277,14 @@ class MacOpenTool(BaseTool):
 
             name = site.group("name").strip()
             url = f"https://duckduckgo.com/?q=!ducky+{quote_plus(name)}"
-            res = _run(["open", *app_args, url])
+            res = _run(["open", *(app_args or browser_args()), url])
             if res.returncode == 0:
                 return _ok("mac_open", f"Site aberto: {name}")
             return _fail("mac_open", f"Não consegui abrir o site {name}: {res.stderr.strip()}")
 
         url = as_url(target)
         if url:
-            res = _run(["open", *app_args, url])
+            res = _run(["open", *(app_args or browser_args()), url])
             if res.returncode == 0:
                 return _ok("mac_open", f"Site aberto: {url}")
             return _fail("mac_open", f"Não consegui abrir {url}: {res.stderr.strip()}")
@@ -296,6 +308,10 @@ class MacOpenTool(BaseTool):
             return _fail("mac_open", f"Não consegui abrir {path}: {res.stderr.strip()}")
 
         app = resolve_app_name(target)
+        if app == DEFAULT_BROWSER and not browser_args():
+            res = _run(["open", "https://www.google.com"])
+            if res.returncode == 0:
+                return _ok("mac_open", "Navegador aberto.")
         res = _run(["open", "-a", app])
         if res.returncode == 0:
             return _ok("mac_open", f"Aplicativo aberto: {app}")

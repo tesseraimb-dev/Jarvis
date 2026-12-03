@@ -110,3 +110,18 @@ def test_mac_tool_runs_and_drops_extra_params(client, monkeypatch):
     resp = client.post("/v1/jarvis/agent/tool", json={"name": "mac_open", "params": {"target": "calculadora", "x": 1}})
     assert resp.json() == {"ok": True, "result": "Aplicativo aberto: Calculator"}
     assert calls == [{"target": "calculadora"}]
+
+
+def test_stuck_connecting_releases_the_local_listener():
+    from openjarvis.server.jarvis_routes import JarvisPresence
+
+    now = [100.0]
+    presence = JarvisPresence(clock=lambda: now[0])
+    presence.report_agent(active=True, mode="listening", status="connecting")
+    assert presence.agent_active
+    now[0] += 60
+    assert not presence.agent_active
+    assert presence.snapshot()["state"] == "standby"
+    presence.report_agent(active=True, mode="speaking", status="live")
+    now[0] += 600
+    assert presence.agent_active  # a live conversation is never timed out

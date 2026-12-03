@@ -276,6 +276,7 @@ class JarvisPresence:
             "requests": 0,
             "first_message": "",
         }
+        self._agent_since = 0.0
         self._seq = 0
         self._subscribers: Set[Tuple[asyncio.AbstractEventLoop, asyncio.Queue]] = set()
         self._bus: Optional[EventBus] = None
@@ -418,6 +419,8 @@ class JarvisPresence:
     ) -> None:
         now = self._clock()
         with self._lock:
+            if status != self._agent.get("status") or active != self._agent.get("active"):
+                self._agent_since = now
             self._agent.update(
                 {
                     "active": bool(active),
@@ -434,10 +437,19 @@ class JarvisPresence:
                 self._error = (error, now)
         self._changed()
 
+    def _agent_live(self, now: float) -> bool:
+        """Active, unless stuck connecting (e.g. waiting for a permission):
+        then the local listener takes over again after a while."""
+        if not self._agent["active"]:
+            return False
+        if self._agent.get("status") == "connecting" and now - self._agent_since > _AGENT_CONNECT_SECONDS:
+            return False
+        return True
+
     @property
     def agent_active(self) -> bool:
         with self._lock:
-            return bool(self._agent["active"])
+            return self._agent_live(self._clock())
 
     def voice_heartbeat(self, info: Optional[Dict[str, Any]] = None) -> None:
         with self._lock:
@@ -472,7 +484,7 @@ class JarvisPresence:
         )
 
     def _state(self, now: float) -> str:
-        if self._agent["active"]:
+        if self._agent_live(now):
             mode = self._agent.get("mode")
             if mode == SPEAKING:
                 return SPEAKING
@@ -521,7 +533,7 @@ class JarvisPresence:
                 "transcript": self._last_transcript,
                 "response": self._last_response,
                 "speech": dict(self._speech) if self._speech else None,
-                "agent": dict(self._agent),
+                "agent": {**self._agent, "active": self._agent_live(now)},
                 "server_time": self._wall(),
             }
 
@@ -559,6 +571,10 @@ class JarvisPresence:
                 # Loop closed: the client is gone.
                 self.unsubscribe(queue)
 
+
+# A conversation stuck "connecting" this long no longer silences the
+# local listener (it is usually waiting for a permission prompt).
+_AGENT_CONNECT_SECONDS = 45.0
 
 _VOICE_INFO_KEYS = frozenset(
     {"listening", "muted", "wake_word", "stt_model", "device", "detail", "pid"}

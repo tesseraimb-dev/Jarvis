@@ -202,9 +202,12 @@ def reply_for(action: QuickAction, ok: bool, content: str) -> str:
 
 
 _CLAIM = re.compile(
-    r"\b(abri|abert[oa]s?|fechei|fechad[oa]s?|iniciei|executei|encerrei|"
-    r"criei|criad[oa]s?|agendei|agendad[oa]s?|adicionei|adicionad[oa]s?|anotei|"
-    r"lembrete|evento|nota|volume|tocando|pausad[oa]|aqui est[aã]o)\b",
+    # Claims that something was done, or lists of results; not mere mentions
+    # (describing what JARVIS can do names reminders, events, notes...).
+    r"\b(abri|fechei|iniciei|executei|encerrei|criei|agendei|adicionei|anotei|liguei|pausei|"
+    r"(?:foi|foram|est[aá]|est[aã]o)\s+(?:abert|fechad|criad|agendad|adicionad|anotad|pausad|tocand)\w*|"
+    r"volume\s+(?:em|no|para)\s+\d+|"
+    r"aqui\s+est[aã]o\s+(?:os\s+|as\s+)?(?:seus\s+|suas\s+|meus\s+)?(?:eventos|lembretes|compromissos|notas))\b",
     re.IGNORECASE,
 )
 _ACTION_TOOLS = frozenset({"mac_open", "mac_close_app", "shell_exec", "apple_app"})

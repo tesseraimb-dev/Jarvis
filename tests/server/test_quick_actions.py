@@ -120,3 +120,12 @@ def test_failed_actions_are_reported_not_hidden():
     assert "Não consegui confirmar" in guard_unperformed_claim("Aqui estão os eventos de hoje: Reunião às 14h", [])
     ok = [SimpleNamespace(tool_name="apple_app", success=True, content="Lembrete criado: X.")]
     assert guard_unperformed_claim("O lembrete foi criado.", ok) == "O lembrete foi criado."
+
+
+def test_describing_capabilities_is_not_a_claim():
+    from openjarvis.server.quick_actions import guard_unperformed_claim
+
+    reply = "Posso abrir apps, criar lembretes e eventos, fazer notas, controlar o volume e a música."
+    assert guard_unperformed_claim(reply, []) == reply
+    assert "Não consegui confirmar" in guard_unperformed_claim("Pronto, o lembrete foi criado.", [])
+    assert "Não consegui confirmar" in guard_unperformed_claim("Aqui estão os seus eventos: reunião às 14h", [])

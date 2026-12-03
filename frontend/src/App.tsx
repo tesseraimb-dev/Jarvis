@@ -11,7 +11,6 @@ import { LogsPage } from './pages/LogsPage';
 import { NeuralCorePage } from './pages/NeuralCorePage';
 import { RestModePage } from './pages/RestModePage';
 import { RestModeWatcher } from './components/Neural/RestModeWatcher';
-import { AgentWatcher } from './components/Neural/AgentWatcher';
 import { CommandPalette } from './components/CommandPalette';
 import { SetupScreen } from './components/SetupScreen';
 import { Toaster } from './components/ui/sonner';
@@ -209,7 +208,6 @@ export default function App() {
         </Route>
       </Routes>
       <RestModeWatcher />
-      <AgentWatcher />
       <Toaster position="bottom-right" />
       {commandPaletteOpen && <CommandPalette />}
       {optInModalOpen && (

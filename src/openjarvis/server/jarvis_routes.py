@@ -267,16 +267,6 @@ class JarvisPresence:
         self._last_transcript: str = ""
         self._last_response: str = ""
         self._speech: Optional[Dict[str, Any]] = None
-        # fish.audio voice agent conversation, reported by the app.
-        self._agent: Dict[str, Any] = {
-            "active": False,
-            "mode": None,
-            "status": None,
-            "error": None,
-            "requests": 0,
-            "first_message": "",
-        }
-        self._agent_since = 0.0
         self._seq = 0
         self._subscribers: Set[Tuple[asyncio.AbstractEventLoop, asyncio.Queue]] = set()
         self._bus: Optional[EventBus] = None
@@ -400,57 +390,6 @@ class JarvisPresence:
                 self._speech = None
         self._changed()
 
-    def request_agent(self, first_message: str = "") -> None:
-        """Ask the app to open a conversation with the voice agent."""
-        with self._lock:
-            self._agent["requests"] += 1
-            self._agent["first_message"] = first_message[:2000]
-        self._changed()
-
-    def report_agent(
-        self,
-        *,
-        active: bool,
-        mode: Optional[str] = None,
-        status: Optional[str] = None,
-        error: Optional[str] = None,
-        transcript: Optional[str] = None,
-        response: Optional[str] = None,
-    ) -> None:
-        now = self._clock()
-        with self._lock:
-            if status != self._agent.get("status") or active != self._agent.get("active"):
-                self._agent_since = now
-            self._agent.update(
-                {
-                    "active": bool(active),
-                    "mode": mode if active else None,
-                    "status": status,
-                    "error": error,
-                }
-            )
-            if transcript is not None:
-                self._last_transcript = transcript[:2000]
-            if response is not None:
-                self._last_response = response[:4000]
-            if error:
-                self._error = (error, now)
-        self._changed()
-
-    def _agent_live(self, now: float) -> bool:
-        """Active, unless stuck connecting (e.g. waiting for a permission):
-        then the local listener takes over again after a while."""
-        if not self._agent["active"]:
-            return False
-        if self._agent.get("status") == "connecting" and now - self._agent_since > _AGENT_CONNECT_SECONDS:
-            return False
-        return True
-
-    @property
-    def agent_active(self) -> bool:
-        with self._lock:
-            return self._agent_live(self._clock())
-
     def voice_heartbeat(self, info: Optional[Dict[str, Any]] = None) -> None:
         with self._lock:
             self._voice_heartbeat = self._clock()
@@ -484,13 +423,6 @@ class JarvisPresence:
         )
 
     def _state(self, now: float) -> str:
-        if self._agent_live(now):
-            mode = self._agent.get("mode")
-            if mode == SPEAKING:
-                return SPEAKING
-            if mode == THINKING:
-                return THINKING
-            return LISTENING
         voice = self._voice_state[0] if self._voice_state else None
         if voice == SPEAKING:
             return SPEAKING
@@ -533,7 +465,6 @@ class JarvisPresence:
                 "transcript": self._last_transcript,
                 "response": self._last_response,
                 "speech": dict(self._speech) if self._speech else None,
-                "agent": {**self._agent, "active": self._agent_live(now)},
                 "server_time": self._wall(),
             }
 
@@ -571,10 +502,6 @@ class JarvisPresence:
                 # Loop closed: the client is gone.
                 self.unsubscribe(queue)
 
-
-# A conversation stuck "connecting" this long no longer silences the
-# local listener (it is usually waiting for a permission prompt).
-_AGENT_CONNECT_SECONDS = 45.0
 
 _VOICE_INFO_KEYS = frozenset(
     {"listening", "muted", "wake_word", "stt_model", "device", "detail", "pid"}
@@ -803,18 +730,8 @@ def create_jarvis_router() -> APIRouter:
     async def jarvis_voice_heartbeat(
         request: Request, body: VoiceHeartbeat
     ) -> Dict[str, Any]:
-        presence = _presence(request)
-        presence.voice_heartbeat(body.model_dump())
-        from openjarvis.server.fish_agent import load_agent_settings, public_config
-
-        agent = public_config(load_agent_settings())
-        return {
-            "config": load_voice_config(),
-            # The voice service hands "Jarvis" to the fish.audio agent when it
-            # is set up, and stays quiet while a conversation is open.
-            "agent_mode": agent["configured"] and agent["enabled"],
-            "agent_active": presence.agent_active,
-        }
+        _presence(request).voice_heartbeat(body.model_dump())
+        return {"config": load_voice_config()}
 
     @router.get("/voice/config")
     async def jarvis_voice_config() -> Dict[str, Any]:

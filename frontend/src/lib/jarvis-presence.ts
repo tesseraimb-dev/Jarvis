@@ -49,15 +49,6 @@ export interface PresenceSnapshot {
   transcript: string;
   response: string;
   speech: SpeechEnvelope | null;
-  /** fish.audio voice agent conversation (absent on older servers). */
-  agent?: {
-    active: boolean;
-    mode: string | null;
-    status: string | null;
-    error: string | null;
-    requests: number;
-    first_message: string;
-  };
   server_time: number;
 }
 

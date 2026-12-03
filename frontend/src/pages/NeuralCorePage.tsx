@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
-import { Mic, MicOff, Moon, Phone, PhoneOff, Send, Square, Volume2, VolumeX } from 'lucide-react';
+import { Mic, MicOff, Moon, Send, Square, Volume2, VolumeX } from 'lucide-react';
 import { NeuralSphere } from '../components/Neural/NeuralSphere';
 import {
   STATE_LABELS,
@@ -12,12 +12,9 @@ import {
 import { sendCoreCommand, speakReply } from '../lib/jarvis-command';
 import { getTtsOutputLevel, useTtsStore } from '../lib/tts';
 import { useAppStore } from '../lib/store';
-import { agentOutputLevel, endAgent, sendToAgent, startAgent, useAgentStore } from '../lib/fish-agent';
 
 /** Current voice loudness for the sphere: local playback first, then the voice service. */
 export function coreLevel(): number {
-  const agent = agentOutputLevel();
-  if (agent > 0) return agent;
   const local = getTtsOutputLevel();
   if (local > 0) return local;
   const { remote, clockOffset } = usePresenceStore.getState();
@@ -86,9 +83,6 @@ export function NeuralCorePage() {
   const model = selectedModel || serverModel;
   const clock = useClock();
   const controls = useControlsVisible();
-  const agentStatus = useAgentStore((s) => s.status);
-  const agentError = useAgentStore((s) => s.error);
-  const agentOn = agentStatus === 'connecting' || agentStatus === 'live';
 
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
@@ -118,11 +112,6 @@ export function NeuralCorePage() {
   const submit = useCallback(async () => {
     const text = input.trim();
     if (!text || busy) return;
-    // An open conversation with the voice agent takes typed text too.
-    if (sendToAgent(text)) {
-      setInput('');
-      return;
-    }
     if (!model) {
       setActivity('Nenhum modelo disponível. Verifique o servidor.');
       return;
@@ -209,16 +198,6 @@ export function NeuralCorePage() {
             iconOn={<Mic size={14} />}
             iconOff={<MicOff size={14} />}
           />
-          <button
-            type="button"
-            onClick={() => void (agentOn ? endAgent() : startAgent())}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full cursor-pointer"
-            style={{ border: '1px solid #ffb73355', color: agentOn ? '#fff3d6' : '#ffd27a', background: agentOn ? '#ffb73322' : 'transparent' }}
-            title={agentOn ? 'Encerrar a conversa com o agente' : 'Conversar com o agente do fish.audio'}
-          >
-            {agentOn ? <PhoneOff size={13} /> : <Phone size={13} />}
-            {agentStatus === 'connecting' ? 'CONECTANDO' : agentOn ? 'ENCERRAR' : 'CONVERSAR'}
-          </button>
           <IconToggle
             on={voiceConfig?.speak_replies ?? true}
             disabled={!voiceConfig}
@@ -245,12 +224,7 @@ export function NeuralCorePage() {
       <section className="absolute inset-0" aria-label="Núcleo do JARVIS">
         <NeuralSphere state={state} levelSource={coreLevel} fill={0.78} />
         <h1 className="sr-only">J.A.R.V.I.S. — {STATE_LABELS[state]}</h1>
-        <p className="sr-only" aria-live="polite">{agentError || subtitle}</p>
-        {agentError && (
-          <p className="absolute bottom-24 inset-x-0 text-center text-xs" style={{ color: '#ff9a6a' }} role="alert">
-            {agentError}
-          </p>
-        )}
+        <p className="sr-only" aria-live="polite">{subtitle}</p>
       </section>
 
       {/* Last exchange + command bar */}

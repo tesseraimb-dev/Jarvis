@@ -14,6 +14,16 @@ from __future__ import annotations
 import uuid
 from typing import Any, Dict, List, Optional, Tuple
 
+import importlib.util as _importlib_util
+
+# Check for colbert-ai first: importing torch alone costs ~0.6 s and hundreds
+# of MB at every server start, and is wasted when ColBERT is not installed.
+if _importlib_util.find_spec("colbert") is None:
+    raise ImportError(
+        "The 'colbert-ai' package is required for the ColBERT memory backend. "
+        "Install it with:\n\n    pip install colbert-ai torch\n"
+    )
+
 try:
     import torch  # noqa: F401
 except ImportError as exc:

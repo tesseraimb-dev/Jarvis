@@ -65,7 +65,9 @@ def load_agent_settings(path: Optional[Path] = None) -> Dict[str, Any]:
     return {
         "api_key": api_key,
         "agent_id": agent_id,
-        "enabled": bool(data.get("agent_enabled", True)),
+        # The local JARVIS answers by default (all Mac commands, offline);
+        # the hosted agent conversation is opt-in.
+        "enabled": bool(data.get("agent_enabled", False)),
         "timezone": str(data.get("timezone") or DEFAULT_TIMEZONE),
     }
 

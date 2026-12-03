@@ -33,7 +33,9 @@ from openjarvis.speech.tts import TTSBackend, TTSResult
 logger = logging.getLogger(__name__)
 
 API_URL = "https://api.fish.audio/v1/tts"
-DEFAULT_MODEL = "s1"
+AGENT_URL = "https://api.fish.audio/v1/agent/agents/{agent_id}"
+# S1 is retired on 31/12/2026; S3 Pro is fish.audio's recommended model.
+DEFAULT_MODEL = "s3-pro"
 
 
 def settings_path() -> Path:
@@ -44,17 +46,61 @@ def cache_dir() -> Path:
     return Path.home() / ".openjarvis" / "voice_cache" / "fish"
 
 
-def load_settings(path: Optional[Path] = None) -> Dict[str, str]:
-    data: Dict[str, Any] = {}
+def voice_cache_path() -> Path:
+    """Where the voice found on the user's agent is remembered."""
+    return Path.home() / ".openjarvis" / "fish_voice.json"
+
+
+def _read_json(path: Path) -> Dict[str, Any]:
     try:
-        data = json.loads((path or settings_path()).read_text(encoding="utf-8"))
+        return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        data = {}
-    return {
-        "api_key": str(os.environ.get("FISH_API_KEY") or data.get("api_key") or "").strip(),
-        "reference_id": str(os.environ.get("FISH_REFERENCE_ID") or data.get("reference_id") or "").strip(),
-        "model": str(os.environ.get("FISH_MODEL") or data.get("model") or DEFAULT_MODEL).strip(),
-    }
+        return {}
+
+
+def agent_voice(api_key: str, agent_id: str, *, client: Any = None) -> Dict[str, str]:
+    """The voice (voice.voice_id) and TTS model of the user's fish.audio agent."""
+    import httpx
+
+    http = client or httpx.Client(timeout=10.0)
+    resp = http.get(AGENT_URL.format(agent_id=agent_id), headers={"Authorization": f"Bearer {api_key}"})
+    resp.raise_for_status()
+    body = resp.json()
+    # The agent may come wrapped (e.g. {"agent": {...}}) or with its config
+    # under the published version; look for the voice block wherever it is.
+    stack = [body]
+    while stack:
+        node = stack.pop()
+        if isinstance(node, dict):
+            voice = node.get("voice")
+            if isinstance(voice, dict) and voice.get("voice_id"):
+                return {"reference_id": str(voice["voice_id"]), "model": str(voice.get("tts_model") or "")}
+            stack.extend(node.values())
+        elif isinstance(node, list):
+            stack.extend(node)
+    raise ValueError("o agente não tem uma voz configurada")
+
+
+def load_settings(path: Optional[Path] = None) -> Dict[str, str]:
+    data = _read_json(path or settings_path())
+    api_key = str(os.environ.get("FISH_API_KEY") or data.get("api_key") or "").strip()
+    reference_id = str(os.environ.get("FISH_REFERENCE_ID") or data.get("reference_id") or "").strip()
+    model = str(os.environ.get("FISH_MODEL") or data.get("model") or "").strip()
+    agent_id = str(os.environ.get("FISH_AGENT_ID") or data.get("agent_id") or "").strip()
+    if not reference_id and api_key and agent_id:
+        # Speak with the same voice as the user's agent.
+        cached = _read_json(voice_cache_path())
+        if cached.get("agent_id") != agent_id:
+            try:
+                found = agent_voice(api_key, agent_id)
+                cached = {"agent_id": agent_id, **found}
+                voice_cache_path().write_text(json.dumps(cached), encoding="utf-8")
+            except Exception as exc:
+                logger.warning("Não consegui ler a voz do agente %s: %s", agent_id, exc)
+                cached = {}
+        reference_id = str(cached.get("reference_id") or "")
+        model = model or str(cached.get("model") or "")
+    return {"api_key": api_key, "reference_id": reference_id, "model": model or DEFAULT_MODEL}
 
 
 def wav_duration(data: bytes) -> float:

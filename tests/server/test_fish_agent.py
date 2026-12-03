@@ -34,7 +34,7 @@ def client():
 def test_config_never_exposes_the_key(client, settings_file):
     settings_file.write_text(json.dumps({"api_key": "secret"}))
     body = client.get("/v1/jarvis/agent/config").json()
-    assert body == {"agent_id": fish_agent.DEFAULT_AGENT_ID, "configured": True, "enabled": True}
+    assert body == {"agent_id": fish_agent.DEFAULT_AGENT_ID, "configured": True, "enabled": False}
     assert "secret" not in json.dumps(body)
 
 
@@ -74,7 +74,7 @@ def test_unpublished_agent_error_is_explained(client, settings_file, monkeypatch
 
 
 def test_wake_request_and_agent_state_drive_presence(client, settings_file):
-    settings_file.write_text(json.dumps({"api_key": "secret"}))
+    settings_file.write_text(json.dumps({"api_key": "secret", "agent_enabled": True}))
     hb = client.post("/v1/jarvis/voice/heartbeat", json={}).json()
     assert hb["agent_mode"] is True and hb["agent_active"] is False
 

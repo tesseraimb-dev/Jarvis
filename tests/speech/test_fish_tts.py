@@ -74,3 +74,17 @@ def test_falls_back_to_piper_when_offline(tmp_path, monkeypatch):
 def test_not_ready_without_key(tmp_path):
     b = FishTTSBackend(settings={"api_key": "", "reference_id": "", "model": "s1"}, cache=tmp_path)
     assert not b.health()
+
+
+def test_voice_is_read_from_the_users_agent():
+    from openjarvis.speech.fish_tts import agent_voice
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/v1/agent/agents/ag1"
+        assert request.headers["authorization"] == "Bearer k"
+        return httpx.Response(
+            200, json={"id": "ag1", "published": {"config": {"voice": {"voice_id": "v9", "tts_model": "s2.1-pro"}}}}
+        )
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    assert agent_voice("k", "ag1", client=client) == {"reference_id": "v9", "model": "s2.1-pro"}

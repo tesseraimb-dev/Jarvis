@@ -1,7 +1,6 @@
 """Spoken greeting when the Mac starts: name, time and the local temperature.
 
-"Bom dia, Gabriel. Agora são 8 horas e 15 minutos. Em Londrina faz 24 graus
-Celsius."
+"Bom dia, Gabriel. Agora são 8 horas e 15 minutos. Em Londrina faz 24 graus."
 
 The temperature comes from Open-Meteo (https://open-meteo.com), a free
 weather API that needs no key; only the city's coordinates are sent. Without
@@ -81,7 +80,7 @@ def compose_greeting(settings: GreetingSettings, now: datetime, temperature: Opt
     else:
         degrees = int(round(temperature))
         unit = "grau" if abs(degrees) == 1 else "graus"
-        parts.append(f"Em {settings.city} faz {degrees} {unit} Celsius.")
+        parts.append(f"Em {settings.city} faz {degrees} {unit}.")
     return " ".join(parts)
 
 

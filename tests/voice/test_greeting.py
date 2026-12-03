@@ -27,7 +27,7 @@ def test_compose_with_and_without_temperature():
     s = GreetingSettings()
     morning = datetime(2026, 12, 3, 8, 15)
     assert compose_greeting(s, morning, 23.6) == (
-        "Bom dia, Gabriel. Agora são 8 horas e 15 minutos. Em Londrina faz 24 graus Celsius."
+        "Bom dia, Gabriel. Agora são 8 horas e 15 minutos. Em Londrina faz 24 graus."
     )
     assert "Não consegui obter a temperatura de Londrina" in compose_greeting(s, morning, None)
 

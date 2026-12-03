@@ -3425,9 +3425,17 @@ pub fn run() {
                 .item(&quit)
                 .build()?;
 
-            let _tray = TrayIconBuilder::with_id("main")
-                .icon(app.default_window_icon().unwrap().clone())
-                .tooltip("OpenJarvis")
+            // Menu bar: the white particle sphere of the core screen, as a
+            // template image so macOS tints it for light and dark menu bars.
+            #[cfg(target_os = "macos")]
+            let tray_builder = TrayIconBuilder::with_id("main")
+                .icon(tauri::include_image!("icons/tray@2x.png"))
+                .icon_as_template(true);
+            #[cfg(not(target_os = "macos"))]
+            let tray_builder = TrayIconBuilder::with_id("main")
+                .icon(app.default_window_icon().unwrap().clone());
+            let _tray = tray_builder
+                .tooltip("JARVIS")
                 .menu(&menu)
                 .on_menu_event(move |app, event| match event.id().as_ref() {
                     "show" => {

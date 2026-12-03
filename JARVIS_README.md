@@ -183,6 +183,32 @@ Desde 02/12/2026 o modelo configurado é o `qwen3.5:4b` (em
 `~/.openjarvis/config.toml`, `default_model`). O app segue o modelo do servidor,
 a menos que você escolha outro em Ajustes.
 
+### 4.2 Saudação ao ligar o Mac
+
+A cada login, o JARVIS espera o servidor responder, abre o app e diz, por
+exemplo: *"Bom dia, Gabriel. Agora são 8 horas e 15 minutos. Em Londrina faz
+24 graus."* A temperatura vem do Open-Meteo (gratuito, sem chave; só as
+coordenadas da cidade são enviadas). Sem internet, ele avisa que não conseguiu.
+
+* Testar agora: `.venv/bin/jarvis greet --no-open`
+* Nome e cidade: `~/.openjarvis/jarvis_greeting.json`
+* Desligar: `.venv/bin/jarvis greet uninstall`
+
+### 4.3 Permissões sem repetir a cada versão
+
+O app é assinado sem certificado da Apple, e cada nova compilação parece um app
+novo para o macOS, que pede o microfone outra vez. Para assinar sempre com o
+mesmo certificado local (feito uma vez, por você, no Terminal):
+
+```bash
+cd ~/Projetos/Jarvis
+bash scripts/jarvis-sign-app.sh
+rm -rf /Applications/OpenJarvis.app
+ditto frontend/src-tauri/target/release/bundle/macos/OpenJarvis.app /Applications/OpenJarvis.app
+```
+
+Permita o microfone uma última vez; as próximas versões mantêm a permissão.
+
 ### Pelo Terminal (avançado)
 
 ```bash

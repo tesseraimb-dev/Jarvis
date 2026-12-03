@@ -36,6 +36,32 @@ _COMPLEX = re.compile(
 )
 
 
+_LEAD = r"^(?:(?:ok|ei|oi|jarvis|pode|por favor|voc[eê] pode|consegue)[\s,.!]+)*"
+_MEDIA = [
+    (re.compile(_LEAD + r"(pausa|pause|pausar|para|parar)\s+(a\s+)?m[uú]sica\b", re.I), {"action": "musica", "comando": "pausar"}),
+    (re.compile(_LEAD + r"(toca|tocar|play|continua|continuar|solta)\s+(a\s+)?m[uú]sica\b", re.I), {"action": "musica", "comando": "tocar"}),
+    (re.compile(_LEAD + r"((pr[oó]xima|passa|pula)(\s+(a\s+)?(m[uú]sica|faixa))?)\s*[.!]?$", re.I), {"action": "musica", "comando": "próxima"}),
+    (re.compile(_LEAD + r"(m[uú]sica anterior|volta\s+(a\s+)?m[uú]sica)\b", re.I), {"action": "musica", "comando": "anterior"}),
+    (re.compile(_LEAD + r"(aumenta|aumentar|sobe|subir)\s+(o\s+)?(volume|som)\b", re.I), {"action": "volume", "nivel": "aumentar"}),
+    (re.compile(_LEAD + r"(diminui|diminuir|abaixa|abaixar|baixa)\s+(o\s+)?(volume|som)\b", re.I), {"action": "volume", "nivel": "diminuir"}),
+    (re.compile(_LEAD + r"(muta|mutar|silencia|silenciar)\b|" + _LEAD + r"(coloca\s+)?(no\s+)?mudo\s*[.!]?$", re.I), {"action": "volume", "nivel": "mudo"}),
+]
+_VOLUME_LEVEL = re.compile(_LEAD + r"(?:coloca\s+|p[oõ]e\s+|deixa\s+)?(?:o\s+)?volume\s+(?:em|no|para|a)?\s*(\d{1,3})\s*%?\s*[.!]?$", re.I)
+
+
+def match_media_action(text: str) -> Optional["QuickAction"]:
+    """Music and volume commands, run at once without the model."""
+    if len(text) > 80:
+        return None
+    level = _VOLUME_LEVEL.match(text)
+    if level:
+        return QuickAction(tool="apple_app", params={"action": "volume", "nivel": level.group(1)})
+    for regex, params in _MEDIA:
+        if regex.match(text):
+            return QuickAction(tool="apple_app", params=dict(params))
+    return None
+
+
 @dataclass(frozen=True)
 class QuickAction:
     tool: str
@@ -50,7 +76,12 @@ def match_quick_action(text: str) -> Optional[QuickAction]:
     # "... e me avise quando abrir" / "... e depois me diga o que fez" only ask
     # for the confirmation the quick reply already gives.
     text = _CONFIRM_TAIL.sub("", text).strip()
-    if not text or len(text) > 120 or "\n" in text or _COMPLEX.search(text):
+    if not text or len(text) > 120 or "\n" in text:
+        return None
+    media = match_media_action(text)
+    if media is not None:
+        return media
+    if _COMPLEX.search(text):
         return None
     candidates = [text]
     # The wake word is often misheard ("Cheers, abro navegador"): also try
@@ -107,9 +138,12 @@ def reply_for(action: QuickAction, ok: bool, content: str) -> str:
     """A short pt-BR reply that repeats what the user asked for."""
     if not ok:
         return content
+    from openjarvis.tools.apple_apps import DONE as APPLE_DONE
     from openjarvis.tools.mac_control import DONE_HINT
 
-    first = content.replace(DONE_HINT, "").splitlines()[0]
+    first = content.replace(DONE_HINT, "").replace(APPLE_DONE, "").splitlines()[0]
+    if action.tool == "apple_app":
+        return first
     spoken = str(next(iter(action.params.values()), "")).strip()
     if action.tool == "mac_close_app":
         if first.endswith("já estava fechado."):

@@ -149,6 +149,7 @@ JARVIS_CONNECTORS: Tuple[ConnectorSpec, ...] = (
                 "mac_open",
                 "mac_close_app",
                 "mac_find_files",
+                "apple_app",
                 "code_interpreter",
                 "code_interpreter_docker",
                 "repl",

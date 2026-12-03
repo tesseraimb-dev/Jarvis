@@ -51,6 +51,7 @@ _BUILTIN_TOOL_MODULES = (
     "browser_axtree",
     "proactive_tools",
     "mac_control",
+    "apple_apps",
 )
 
 for _name in _BUILTIN_TOOL_MODULES:

@@ -134,6 +134,7 @@ if not _DATA_BOUNDARY_BOOTSTRAP:
     from openjarvis.cli.vault_cmd import vault
     from openjarvis.cli.voice_cmd import voice
     from openjarvis.cli.greet_cmd import greet
+    from openjarvis.cli.remote_cmd import remote
     from openjarvis.cli.workflow_cmd import workflow
 
     cli.add_command(init, "init")
@@ -175,6 +176,7 @@ if not _DATA_BOUNDARY_BOOTSTRAP:
     cli.add_command(digest, "digest")
     cli.add_command(voice, "voice")
     cli.add_command(greet, "greet")
+    cli.add_command(remote, "remote")
 
     # Deep Research setup pulls the ingestion pipeline (embeddings/numpy). Guard
     # it so an import-time dependency failure cannot take down the whole CLI.

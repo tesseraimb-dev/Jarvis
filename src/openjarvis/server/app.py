@@ -490,6 +490,9 @@ def create_app(
     presence.attach(bus)
     app.state.jarvis_presence = presence
     app.include_router(create_jarvis_router())
+    from openjarvis.server.remote_routes import create_remote_router
+
+    app.include_router(create_remote_router())
 
     include_all_routes(app)
 

@@ -733,6 +733,10 @@ def _quick_action_for(agent, text: str):
     action = match_quick_action(text)
     if action is None:
         return None
+    if action.tool == "jarvis_info":
+        from openjarvis.server.quick_actions import JarvisInfoTool
+
+        return action, JarvisInfoTool()
     tool = _agent_tool(agent, action.tool)
     if tool is None:
         return None
@@ -831,8 +835,16 @@ def _handle_agent(
     # Locked for the full override-run-restore cycle (#759): only the
     # override/restore lines racing wouldn't be enough, since agent.run()
     # itself reads self._model throughout the call.
+    # Tools act only when the user asked for that kind of action
+    # (server/action_policy.py); held under the same lock as the model.
+    from openjarvis.server.action_policy import tool_allowed
+
+    plain_request = req.messages[-1].content if req.messages else ""
     with _get_agent_model_lock(agent):
         original_model = agent._model
+        original_hook = getattr(agent, "_before_tool_call", None)
+        if hasattr(agent, "_before_tool_call"):
+            agent._before_tool_call = lambda name, args: tool_allowed(plain_request or "", name, args)
         if model:
             agent._model = model
         try:
@@ -845,6 +857,8 @@ def _handle_agent(
                 result = agent.run(input_text, context=ctx)
         finally:
             agent._model = original_model
+            if hasattr(agent, "_before_tool_call"):
+                agent._before_tool_call = original_hook
 
     from openjarvis.server.quick_actions import guard_unperformed_claim
 

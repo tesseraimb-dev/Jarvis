@@ -27,6 +27,7 @@ ACTIONS = (
     "nota_criar",
     "musica",
     "volume",
+    "ligar",
 )
 
 
@@ -198,6 +199,37 @@ def run_action(action: str, p: dict) -> Tuple[bool, str]:
         ok, out = _osascript(f"set volume output volume {level} without output muted")
         return ok, (f"Volume em {level}%." if ok else out)
 
+    if action == "ligar":
+        number = re.sub(r"[^\d+]", "", str(p.get("numero") or ""))
+        name = str(p.get("nome") or "").strip()
+        if not number:
+            if not name:
+                return False, "Diga o nome do contato."
+            script = (
+                'tell application "Contacts"\n'
+                f'  set ps to (every person whose name contains "{_esc(name)}")\n'
+                '  if (count of ps) is 0 then return ""\n'
+                "  set p to item 1 of ps\n"
+                '  if (count of phones of p) is 0 then return (name of p) & "|"\n'
+                '  return (name of p) & "|" & (value of first phone of p)\n'
+                "end tell"
+            )
+            ok, out = _osascript(script)
+            if not ok:
+                return ok, out
+            if not out:
+                return False, f"Não encontrei {name} nos seus Contatos."
+            found, _, phone = out.partition("|")
+            number = re.sub(r"[^\d+]", "", phone)
+            if not number:
+                return False, f"{found} não tem telefone nos Contatos."
+            name = found
+        res = subprocess.run(["open", f"tel:{number}"], capture_output=True, text=True, timeout=15)
+        if res.returncode != 0:
+            return False, f"Não consegui iniciar a chamada: {res.stderr.strip()}"
+        who = name or number
+        return True, f"Chamando {who} pelo iPhone. Confirme a chamada na tela do Mac."
+
     return False, f"Ação desconhecida: {action}. Use uma de: {', '.join(ACTIONS)}."
 
 
@@ -215,7 +247,8 @@ class AppleAppTool(BaseTool):
                 "Usa os apps da Apple no Mac. Ações: evento_criar (titulo, data, hora, duracao_min), "
                 "eventos_hoje, lembrete_criar (titulo, data, hora), lembretes_listar, "
                 "nota_criar (titulo, texto), musica (comando: tocar/pausar/próxima/anterior), "
-                "volume (nivel: 0-100, aumentar, diminuir, mudo). "
+                "volume (nivel: 0-100, aumentar, diminuir, mudo), "
+                "ligar (nome do contato; nunca invente números). "
                 "data: hoje, amanhã ou DD/MM; hora: HH:MM."
             ),
             parameters={
@@ -229,6 +262,8 @@ class AppleAppTool(BaseTool):
                     "duracao_min": {"type": "integer"},
                     "comando": {"type": "string"},
                     "nivel": {"type": "string"},
+                    "nome": {"type": "string"},
+                    "numero": {"type": "string"},
                 },
                 "required": ["action"],
             },

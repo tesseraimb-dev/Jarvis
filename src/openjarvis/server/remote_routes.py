@@ -48,7 +48,7 @@ def create_token(path: Optional[Path] = None) -> str:
 
 
 class RemoteCommand(BaseModel):
-    texto: str = Field(min_length=1, max_length=2000)
+    texto: str = Field(default="", max_length=2000)
     # Also say the reply on the Mac's speakers.
     falar_no_mac: bool = False
 
@@ -79,7 +79,18 @@ def create_remote_router() -> APIRouter:
         state = request.app.state
         agent = getattr(state, "agent", None)
         bus = getattr(state, "bus", None)
-        text = body.texto.strip()
+        import re
+
+        # Siri hands over everything it heard, often with the wake words
+        # ("E aí Siri, Jarvis, ..."; "Jarvis" misheard as "Já").
+        text = re.sub(
+            r"^(?:(?:e\s+a[ií]|ei|ok|ol[aá]|oi|siri|jarvis|j[aá]|charles|cheers|chaves)[\s,.!]+)+",
+            "",
+            body.texto.strip(),
+            flags=re.IGNORECASE,
+        ).strip()
+        if not text:
+            return {"resposta": "Não ouvi nada. Tente de novo."}
         reply = ""
         quick = _quick_action_for(agent, text) if agent is not None else None
         if quick is not None:

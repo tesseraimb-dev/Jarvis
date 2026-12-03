@@ -33,7 +33,6 @@ def test_matches_simple_commands(text, tool, target):
     "text",
     [
         "",
-        "que horas são?",
         "abra o relatório e me resuma",
         "abra o e-mail e envie uma resposta para o João",
         "qual app eu abro para editar fotos?",

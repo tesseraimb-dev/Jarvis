@@ -62,6 +62,47 @@ def match_media_action(text: str) -> Optional["QuickAction"]:
     return None
 
 
+_INFO_LEAD = r"^(?:(?:e a[ií]|ei|ok|oi|ola|olá|boa (?:noite|tarde)|bom dia|siri|jarvis|j[aá])[\s,.!]+)*(?:me (?:diga|fala|fale)\s+|(?:voc[eê] )?sabe(?:r)?\s+|pode me dizer\s+)?"
+_INFO = [
+    (re.compile(_INFO_LEAD + r"(?:que|quais)\s+horas?\s*(?:s[aã]o|[eé])?(?:\s+agora)?(?:\s+\S+)?\s*[?.!]*$", re.I), "hora"),
+    (re.compile(_INFO_LEAD + r"(?:que\s+horas?|hor[aá]rio)\s*[?.!]*$", re.I), "hora"),
+    (re.compile(_INFO_LEAD + r"(?:que|qual)\s+(?:[eé]\s+)?(?:o\s+|a\s+)?(?:dia|data)(?:\s+(?:[eé]\s+)?(?:de\s+)?hoje)?\s*[?.!]*$", re.I), "data"),
+    (re.compile(_INFO_LEAD + r"(?:qual\s+)?(?:[eé]\s+|est[aá]\s+|a\s+|o\s+)*(?:temperatura|clima|tempo)(?:\s+(?:agora|hoje|l[aá] fora|em londrina))*\s*[?.!]*$", re.I), "clima"),
+    (re.compile(_INFO_LEAD + r"quantos\s+graus(?:\s+(?:est[aá]|faz|t[aá]))?(?:\s+(?:agora|hoje|l[aá] fora|em londrina))*\s*[?.!]*$", re.I), "clima"),
+]
+_CALL_RE = re.compile(
+    r"^(?:(?:e a[ií]|ei|ok|siri|jarvis|j[aá])[\s,.!]+)*(?:por favor\s+)?(?:lig(?:a|ue|ar)|telefon(?:a|e|ar)|cham(?:a|e|ar))\s+(?:para|pra|pro|com)\s+(?:o\s+|a\s+)?(?P<name>[^?.!]{2,40}?)\s*[?.!]*$",
+    re.I,
+)
+
+
+class JarvisInfoTool:
+    """Time, date and temperature, answered exactly without the model."""
+
+    def execute(self, kind: str = "hora", **_: object):
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+
+        from openjarvis.core.types import ToolResult
+        from openjarvis.voice.greeting import GreetingSettings, fetch_temperature, spoken_time
+
+        settings = GreetingSettings.load()
+        now = datetime.now(ZoneInfo(settings.timezone))
+        if kind == "data":
+            months = ("janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho",
+                      "agosto", "setembro", "outubro", "novembro", "dezembro")
+            days = ("segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado", "domingo")
+            text = f"Hoje é {days[now.weekday()]}, {now.day} de {months[now.month - 1]} de {now.year}."
+        elif kind == "clima":
+            temp = fetch_temperature(settings, attempts=1)
+            if temp is None:
+                return ToolResult(tool_name="jarvis_info", content=f"Não consegui obter a temperatura de {settings.city} agora.", success=False)
+            text = f"Em {settings.city} faz {int(round(temp))} graus."
+        else:
+            text = spoken_time(now) + "."
+        return ToolResult(tool_name="jarvis_info", content=text, success=True)
+
+
 @dataclass(frozen=True)
 class QuickAction:
     tool: str
@@ -78,6 +119,12 @@ def match_quick_action(text: str) -> Optional[QuickAction]:
     text = _CONFIRM_TAIL.sub("", text).strip()
     if not text or len(text) > 120 or "\n" in text:
         return None
+    for regex, kind in _INFO:
+        if regex.match(text):
+            return QuickAction(tool="jarvis_info", params={"kind": kind})
+    call = _CALL_RE.match(text)
+    if call:
+        return QuickAction(tool="apple_app", params={"action": "ligar", "nome": call.group("name").strip()})
     media = match_media_action(text)
     if media is not None:
         return media
@@ -142,7 +189,7 @@ def reply_for(action: QuickAction, ok: bool, content: str) -> str:
     from openjarvis.tools.mac_control import DONE_HINT
 
     first = content.replace(DONE_HINT, "").replace(APPLE_DONE, "").splitlines()[0]
-    if action.tool == "apple_app":
+    if action.tool in ("apple_app", "jarvis_info"):
         return first
     spoken = str(next(iter(action.params.values()), "")).strip()
     if action.tool == "mac_close_app":
@@ -182,7 +229,13 @@ def guard_unperformed_claim(reply: str, tool_results) -> str:
     * The reply claims an action or lists results while no action tool
       succeeded in this turn: replace it with an honest notice.
     """
-    results = [r for r in (tool_results or []) if getattr(r, "tool_name", "") in _ACTION_TOOLS]
+    results = [
+        r
+        for r in (tool_results or [])
+        if getattr(r, "tool_name", "") in _ACTION_TOOLS
+        # Calls the action policy refused were never attempted.
+        and not str(getattr(r, "content", "")).startswith("[Governance]")
+    ]
     succeeded = [r for r in results if getattr(r, "success", False)]
     if results and not succeeded:
         last = _clean(getattr(results[-1], "content", "")) or "a ação falhou"

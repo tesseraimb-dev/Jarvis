@@ -87,14 +87,12 @@ def portuguese_time(configured: str = "", now=None) -> str:
 
     name, zone = resolve_timezone(configured)
     local = (now or datetime.now(zone)).astimezone(zone)
-    offset = local.utcoffset()
-    minutes = int(offset.total_seconds() // 60) if offset is not None else 0
-    sign = "+" if minutes >= 0 else "-"
-    utc = f"UTC{sign}{abs(minutes) // 60:02d}:{abs(minutes) % 60:02d}"
-    zone_label = f"{name}, {utc}" if name else utc
+    # No UTC offset: small models "convert" an already local time when they
+    # see one (20:08 became 17:08).
+    label = "horário de Brasília" if name == "America/Sao_Paulo" else (name or "horário local")
     return (
         f"Agora são {local.strftime('%H:%M')} de {_WEEKDAYS[local.weekday()]}, "
-        f"{local.strftime('%d/%m/%Y')} ({zone_label})."
+        f"{local.strftime('%d/%m/%Y')} ({label}, já convertido)."
     )
 
 

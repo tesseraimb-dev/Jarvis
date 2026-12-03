@@ -81,5 +81,5 @@ def test_time_is_written_in_plain_brazilian_portuguese():
 
     now = datetime(2026, 12, 2, 1, 5, tzinfo=ZoneInfo("America/Sao_Paulo"))
     assert portuguese_time("America/Sao_Paulo", now) == (
-        "Agora são 01:05 de quarta-feira, 02/12/2026 (America/Sao_Paulo, UTC-03:00)."
+        "Agora são 01:05 de quarta-feira, 02/12/2026 (horário de Brasília, já convertido)."
     )

@@ -203,6 +203,7 @@ _DEFAULT_VOICE_CONFIG: Dict[str, Any] = {
     "listening_enabled": True,
     "sensitivity": 0.5,
     "speak_replies": True,
+    "follow_up": True,
 }
 
 
@@ -655,6 +656,7 @@ class VoiceHeartbeat(BaseModel):
 
 class VoiceConfigUpdate(BaseModel):
     listening_enabled: Optional[bool] = None
+    follow_up: Optional[bool] = None
     sensitivity: Optional[float] = Field(default=None, ge=0.0, le=1.0)
     speak_replies: Optional[bool] = None
 

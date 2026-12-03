@@ -220,6 +220,8 @@ def service(monkeypatch):
     s.client = FakeClient()
     s.speaker = FakeSpeaker()
     s._server_ok = True
+    # Single-exchange tests; the conversation tests turn it back on.
+    s.settings.follow_up = False
     monkeypatch.setattr(svc.threading, "Thread", _InlineThread)
     return s
 
@@ -319,3 +321,63 @@ def test_speech_chunks_start_short_and_keep_all_text():
     assert " ".join(chunks) == text
     assert speech_chunks("") == []
     assert speech_chunks("Pronto.") == ["Pronto."]
+
+
+@pytest.mark.parametrize(
+    ("said", "kind", "rest"),
+    [
+        ("", "silence", ""),
+        ("Não.", "no", ""),
+        ("não, obrigado", "no", ""),
+        ("Só isso.", "no", ""),
+        ("Sim.", "yes", ""),
+        ("sim, abra o Chrome", "yes", "abra o Chrome"),
+        ("para a música", "request", "para a música"),
+        ("e amanhã?", "request", "e amanhã?"),
+        ("Jarvis, que horas são?", "request", "que horas são?"),
+    ],
+)
+def test_classify_follow_up(said, kind, rest):
+    from openjarvis.voice.service import classify_follow_up
+
+    assert classify_follow_up(said) == (kind, rest)
+
+
+def test_conversation_continues_until_no(service, monkeypatch):
+    import openjarvis.voice.service as svc
+
+    service.settings.follow_up = True
+    monkeypatch.setattr(svc, "FOLLOW_UP_PAUSE_SECONDS", 0)
+    answers = iter(["abra o Chrome", "não"])
+    monkeypatch.setattr(service, "_capture_command", lambda noise, wait=7.0: next(answers))
+    service._interaction("que horas são?", UtteranceDetector())
+    client = service.client
+    assert [c[-1]["content"].split("\n")[0] for c in client.chats] == ["que horas são?", "abra o Chrome"]
+    assert client.synth.count(svc.FOLLOW_UP_QUESTION) == 2
+    assert svc.FOLLOW_UP_GOODBYE in client.synth
+    # The second request carries the first exchange (a real conversation).
+    assert len(client.chats[1]) == 3
+    assert _states(client)[-1] == "standby"
+
+
+def test_silence_after_the_question_ends_quietly(service, monkeypatch):
+    import openjarvis.voice.service as svc
+
+    service.settings.follow_up = True
+    monkeypatch.setattr(svc, "FOLLOW_UP_PAUSE_SECONDS", 0)
+    monkeypatch.setattr(service, "_capture_command", lambda noise, wait=7.0: "")
+    service._interaction("que horas são?", UtteranceDetector())
+    assert len(service.client.chats) == 1
+    assert svc.FOLLOW_UP_GOODBYE not in service.client.synth
+
+
+def test_yes_then_request(service, monkeypatch):
+    import openjarvis.voice.service as svc
+
+    service.settings.follow_up = True
+    monkeypatch.setattr(svc, "FOLLOW_UP_PAUSE_SECONDS", 0)
+    answers = iter(["sim", "toca uma música", ""])
+    monkeypatch.setattr(service, "_capture_command", lambda noise, wait=7.0: next(answers))
+    service._interaction("bom dia", UtteranceDetector())
+    assert svc.FOLLOW_UP_GO_AHEAD in service.client.synth
+    assert service.client.chats[1][-1]["content"].startswith("toca uma música")

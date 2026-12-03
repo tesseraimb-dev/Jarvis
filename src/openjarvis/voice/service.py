@@ -77,6 +77,37 @@ VOICE_HINT = (
 CONTEXT_TTL_SECONDS = 600
 MAX_CONTEXT_TURNS = 10
 MAX_SPOKEN_CHARS = 900
+# Conversation: after a reply JARVIS asks whether anything else is needed and
+# listens without the wake word; "não" (or silence) ends it.
+FOLLOW_UP_QUESTION = "Precisa de mais alguma coisa?"
+FOLLOW_UP_GOODBYE = "Tudo bem, estarei aqui."
+FOLLOW_UP_GO_AHEAD = "Pode falar."
+FOLLOW_UP_PAUSE_SECONDS = 0.8
+FOLLOW_UP_WAIT_SECONDS = 6.0
+
+_FOLLOW_NO = re.compile(
+    r"^(n[aã]o|nada|s[oó] isso|era s[oó] isso|por enquanto( n[aã]o)?|t[aá] bom|t[aá] [oó]timo|"
+    r"t[aá] tudo( bem)?|pode parar|para por aqui|chega|obrigad[oa]|valeu|de nada|tchau|at[eé] mais|"
+    r"n[aã]o preciso|n[aã]o,? obrigad[oa]|tudo certo|ok,? obrigad[oa])\b",
+    re.IGNORECASE,
+)
+_FOLLOW_YES = re.compile(r"^(sim|quero|preciso|tem sim|claro|pode ser|aham|uhum)\b[\s,.!]*", re.IGNORECASE)
+
+
+def classify_follow_up(text: str) -> "tuple[str, str]":
+    """('silence'|'no'|'yes'|'request', the request to run)."""
+    text = strip_wake_prefix((text or "").strip())
+    if not text:
+        return "silence", ""
+    words = re.sub(r"[^\w\s]", " ", text).split()
+    if _FOLLOW_NO.match(text) and len(words) <= 5:
+        return "no", ""
+    yes = _FOLLOW_YES.match(text)
+    if yes:
+        return "yes", text[yes.end():].strip(" ,.!")
+    return "request", text
+
+
 # Seconds at the start of each utterance checked for the wake word.
 WAKE_PROBE_SECONDS = 1.8
 # Utterances shorter than this are transcribed once, whole: faster for
@@ -182,6 +213,8 @@ class VoiceSettings:
     listening_enabled: bool = True
     sensitivity: float = 0.5
     speak_replies: bool = True
+    # Keep talking after a reply ("Precisa de mais alguma coisa?").
+    follow_up: bool = True
 
     @classmethod
     def from_dict(cls, data: Optional[Dict[str, Any]]) -> "VoiceSettings":
@@ -194,6 +227,7 @@ class VoiceSettings:
             listening_enabled=bool(data.get("listening_enabled", True)),
             sensitivity=sensitivity,
             speak_replies=bool(data.get("speak_replies", True)),
+            follow_up=bool(data.get("follow_up", True)),
         )
 
 
@@ -723,7 +757,7 @@ class VoiceService:
 
     # -- one interaction ------------------------------------------------------------
 
-    def _capture_command(self, noise_floor: float) -> str:
+    def _capture_command(self, noise_floor: float, wait: float = 7.0) -> str:
         detector = UtteranceDetector(
             DetectorSettings(
                 sample_rate=SAMPLE_RATE,
@@ -735,7 +769,7 @@ class VoiceService:
             )
         )
         detector.skip_calibration(noise_floor)
-        deadline = time.monotonic() + 7.0
+        deadline = time.monotonic() + wait
         while not self._stop.is_set():
             if not detector.in_speech and time.monotonic() > deadline:
                 return ""
@@ -813,6 +847,19 @@ class VoiceService:
                 client.report("standby")
                 return
 
+        noise = wake_detector.noise_floor
+        while command and not self._stop.is_set():
+            self._answer(command)
+            if not self.settings.follow_up or not self.settings.speak_replies:
+                return
+            command = self._follow_up(noise)
+        client.report("standby")
+
+    def _answer(self, command: str) -> None:
+        """Send one request to the model (with the conversation so far) and
+        speak the reply."""
+        client = self.client
+        assert client is not None
         client.report("thinking", transcript=command, response="")
         model = client.model()
         messages = self.context.messages() + [
@@ -836,6 +883,31 @@ class VoiceService:
         if self.settings.speak_replies and spoken:
             self._say(spoken, response=reply)
         client.report("standby", transcript=command, response=reply)
+
+    def _follow_up(self, noise_floor: float) -> str:
+        """After a reply: ask whether anything else is needed and listen
+        without the wake word. Returns the next request, or "" to stop."""
+        client = self.client
+        assert client is not None
+        if self._stop.wait(FOLLOW_UP_PAUSE_SECONDS):
+            return ""
+        self._say(FOLLOW_UP_QUESTION)
+        client.report("listening")
+        self.mic.flush()
+        answer = self._capture_command(noise_floor, wait=FOLLOW_UP_WAIT_SECONDS)
+        kind, rest = classify_follow_up(answer)
+        logger.info("Continuação: %r -> %s", answer, kind)
+        if kind == "silence":
+            return ""
+        if kind == "no":
+            self._say(FOLLOW_UP_GOODBYE)
+            return ""
+        if kind == "yes" and not rest:
+            self._say(FOLLOW_UP_GO_AHEAD)
+            client.report("listening")
+            self.mic.flush()
+            return self._capture_command(noise_floor, wait=FOLLOW_UP_WAIT_SECONDS)
+        return rest
 
 
 def default_cache_dir() -> Path:

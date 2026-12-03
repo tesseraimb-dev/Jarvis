@@ -301,6 +301,7 @@ def test_voice_config_round_trip(client):
         "listening_enabled": False,
         "sensitivity": 0.8,
         "speak_replies": True,
+        "follow_up": True,
     }
     assert http.get("/v1/jarvis/voice/config").json()["listening_enabled"] is False
     beat = http.post("/v1/jarvis/voice/heartbeat", json={"listening": False, "pid": 7})

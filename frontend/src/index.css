@@ -549,9 +549,11 @@
   }
 
 
-  /* Activate slow grid drift on backdrop */
+  /* The backdrop grid stays still: animating background-position repainted
+     the whole window on every frame (~25% CPU on a MacBook Air) for a drift
+     nobody could see. */
   .hud-backdrop::before {
-    animation: hud-grid-drift 60s linear infinite;
+    animation: none;
   }
 
   /* Live heartbeat dot — use next to hud-label for alive indicator */

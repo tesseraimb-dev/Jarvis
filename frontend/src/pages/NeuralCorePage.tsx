@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { Mic, MicOff, Moon, Send, Square, Volume2, VolumeX } from 'lucide-react';
 import { NeuralSphere } from '../components/Neural/NeuralSphere';
-import { OrbitalConnectors } from '../components/Neural/OrbitalConnectors';
 import {
   STATE_LABELS,
   envelopeLevel,
@@ -20,6 +19,40 @@ export function coreLevel(): number {
   if (local > 0) return local;
   const { remote, clockOffset } = usePresenceStore.getState();
   return envelopeLevel(remote.speech, Date.now() / 1000, clockOffset);
+}
+
+/**
+ * Controls are hidden for a clean screen and fade in while the user moves
+ * the mouse or types; they stay while the command field has focus.
+ */
+function useControlsVisible(): { visible: boolean; hold: (on: boolean) => void } {
+  const [visible, setVisible] = useState(false);
+  const held = useRef(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const show = useCallback(() => {
+    setVisible(true);
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      if (!held.current) setVisible(false);
+    }, 4000);
+  }, []);
+  useEffect(() => {
+    const events = ['pointermove', 'pointerdown', 'keydown', 'wheel'] as const;
+    for (const ev of events) window.addEventListener(ev, show, { passive: true });
+    return () => {
+      for (const ev of events) window.removeEventListener(ev, show);
+      if (timer.current) clearTimeout(timer.current);
+    };
+  }, [show]);
+  const hold = useCallback(
+    (on: boolean) => {
+      held.current = on;
+      if (on) setVisible(true);
+      else show();
+    },
+    [show],
+  );
+  return { visible, hold };
 }
 
 function useClock(): string {
@@ -43,13 +76,13 @@ export function NeuralCorePage() {
   const navigate = useNavigate();
   const state = useVisualState();
   const remote = usePresenceStore((s) => s.remote);
-  const connectors = usePresenceStore((s) => s.connectors);
   const connection = usePresenceStore((s) => s.connection);
   const voiceConfig = usePresenceStore((s) => s.voiceConfig);
   const serverModel = usePresenceStore((s) => s.model);
   const selectedModel = useAppStore((s) => s.selectedModel);
   const model = selectedModel || serverModel;
   const clock = useClock();
+  const controls = useControlsVisible();
 
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
@@ -132,15 +165,19 @@ export function NeuralCorePage() {
             : voiceOnline && listening
               ? 'Diga "Jarvis" para começar'
               : '';
-  const accent = state === 'error' ? '#ffb020' : '#5ff6ff';
+  const accent = state === 'error' ? '#ffb020' : '#ffb733';
 
   return (
     <div
       className="relative flex flex-col h-full w-full overflow-hidden"
-      style={{ background: 'radial-gradient(ellipse at 50% 42%, #04121f 0%, #01060c 55%, #000000 100%)', color: '#cfefff' }}
+      style={{ background: 'radial-gradient(ellipse at 50% 45%, #0b0a08 0%, #050505 55%, #000000 100%)', color: '#ffe7b8' }}
     >
-      {/* System indicators */}
-      <header className="relative z-10 flex items-center justify-between gap-4 pl-16 pr-5 pt-4 text-[10px] tracking-[0.2em]" style={{ color: '#6fbfd6' }}>
+      {/* Clean screen: only the core. Controls fade in on mouse or keyboard use. */}
+      <header
+        className="absolute top-0 inset-x-0 z-10 flex items-center transition-opacity duration-500"
+        style={{ opacity: controls.visible ? 1 : 0, pointerEvents: controls.visible ? 'auto' : 'none' }}
+      >
+      <div className="w-full flex items-center justify-between gap-4 pl-16 pr-5 pt-4 text-[10px] tracking-[0.2em]" style={{ color: '#c9a25a' }}>
         <div className="flex items-center gap-4 min-w-0">
           <span className="flex items-center gap-1.5">
             <span
@@ -173,51 +210,42 @@ export function NeuralCorePage() {
             type="button"
             onClick={() => navigate('/descanso')}
             className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full cursor-pointer"
-            style={{ border: '1px solid #5ff6ff33', color: '#8fe9ff' }}
+            style={{ border: '1px solid #ffb73333', color: '#ffd27a' }}
             title="Modo descanso"
           >
             <Moon size={13} /> DESCANSO
           </button>
-          <span className="pl-2 tabular-nums" style={{ color: '#8fe9ff' }}>{clock}</span>
+          <span className="pl-2 tabular-nums" style={{ color: '#ffd27a' }}>{clock}</span>
         </div>
+      </div>
       </header>
 
       {/* Stage */}
-      <section className="relative flex-1 min-h-0" aria-label="Núcleo neural do JARVIS">
-        <NeuralSphere state={state} levelSource={coreLevel} fill={0.55} />
-        <OrbitalConnectors
-          connectors={connectors}
-          active={remote.active_connectors}
-          recent={remote.recent_connectors}
-          error={state === 'error'}
-        />
+      <section className="absolute inset-0" aria-label="Núcleo do JARVIS">
+        <NeuralSphere state={state} levelSource={coreLevel} fill={0.78} />
+        <h1 className="sr-only">J.A.R.V.I.S. — {STATE_LABELS[state]}</h1>
+        <p className="sr-only" aria-live="polite">{subtitle}</p>
       </section>
 
-      <div className="relative z-10 flex flex-col items-center pointer-events-none -mt-2">
-          {/* The visible title was removed at the user's request; kept for screen readers. */}
-          <h1 className="sr-only">J.A.R.V.I.S.</h1>
-          <div className="mt-1 text-[11px] tracking-[0.42em] pl-[0.42em]" style={{ color: accent }} aria-live="polite">
-            {STATE_LABELS[state]}
-          </div>
-          <div className="mt-1 h-4 text-[11px] tracking-wide" style={{ color: '#7fc8dc' }}>{subtitle}</div>
-      </div>
-
       {/* Last exchange + command bar */}
-      <footer className="relative z-10 px-5 pb-5 pt-2 flex flex-col items-center gap-3">
+      <footer
+        className="absolute bottom-0 inset-x-0 z-10 px-5 pb-5 pt-2 flex flex-col items-center gap-3 transition-opacity duration-500"
+        style={{ opacity: controls.visible ? 1 : 0, pointerEvents: controls.visible ? 'auto' : 'none' }}
+      >
         {(shownUser || shownReply) && (
           <div
             className="w-full max-w-3xl rounded-xl px-4 py-3 text-sm max-h-[22vh] overflow-y-auto"
-            style={{ background: 'rgba(3,16,28,0.72)', border: '1px solid #5ff6ff22', backdropFilter: 'blur(8px)' }}
+            style={{ background: 'rgba(20,14,4,0.72)', border: '1px solid #ffb73322', backdropFilter: 'blur(8px)' }}
           >
             {shownUser && (
-              <p className="text-xs mb-1.5" style={{ color: '#6fbfd6' }}>
+              <p className="text-xs mb-1.5" style={{ color: '#c9a25a' }}>
                 <span className="tracking-[0.2em] mr-2">VOCÊ</span>
                 {shownUser}
               </p>
             )}
             {shownReply && (
-              <p className="whitespace-pre-wrap leading-relaxed" style={{ color: '#dff7ff' }}>
-                <span className="text-xs tracking-[0.2em] mr-2" style={{ color: '#5ff6ff' }}>JARVIS</span>
+              <p className="whitespace-pre-wrap leading-relaxed" style={{ color: '#fff3d6' }}>
+                <span className="text-xs tracking-[0.2em] mr-2" style={{ color: '#ffb733' }}>JARVIS</span>
                 {shownReply}
               </p>
             )}
@@ -225,7 +253,7 @@ export function NeuralCorePage() {
         )}
         <form
           className="w-full max-w-3xl flex items-center gap-2 rounded-full px-4 py-2"
-          style={{ background: 'rgba(3,16,28,0.8)', border: '1px solid #5ff6ff33', boxShadow: '0 0 24px #5ff6ff14' }}
+          style={{ background: 'rgba(20,14,4,0.8)', border: '1px solid #ffb73333', boxShadow: '0 0 24px #ffb73314' }}
           onSubmit={(e) => {
             e.preventDefault();
             void submit();
@@ -234,17 +262,19 @@ export function NeuralCorePage() {
           <input
             value={input}
             onChange={(e) => setInput(e.target.value)}
+            onFocus={() => controls.hold(true)}
+            onBlur={() => controls.hold(false)}
             placeholder='Diga "Jarvis" ou digite um comando...'
             aria-label="Comando para o JARVIS"
             className="flex-1 bg-transparent outline-none text-sm placeholder:opacity-60"
-            style={{ color: '#e6fbff' }}
+            style={{ color: '#fff3d6' }}
           />
           {busy || state === 'speaking' ? (
             <button type="button" onClick={stop} className="p-2 rounded-full cursor-pointer" style={{ color: '#ffb020' }} title="Parar">
               <Square size={16} />
             </button>
           ) : (
-            <button type="submit" disabled={!input.trim()} className="p-2 rounded-full cursor-pointer disabled:opacity-30" style={{ color: '#5ff6ff' }} title="Enviar">
+            <button type="submit" disabled={!input.trim()} className="p-2 rounded-full cursor-pointer disabled:opacity-30" style={{ color: '#ffb733' }} title="Enviar">
               <Send size={16} />
             </button>
           )}
@@ -277,7 +307,7 @@ function IconToggle({
       aria-pressed={on}
       title={title}
       className="flex items-center justify-center w-7 h-7 rounded-full cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
-      style={{ border: `1px solid ${on ? '#5ff6ff88' : '#5ff6ff22'}`, color: on ? '#5ff6ff' : '#5b7b8b', background: on ? '#5ff6ff14' : 'transparent' }}
+      style={{ border: `1px solid ${on ? '#ffb73388' : '#ffb73322'}`, color: on ? '#ffb733' : '#5b7b8b', background: on ? '#ffb73314' : 'transparent' }}
     >
       {on ? iconOn : iconOff}
     </button>

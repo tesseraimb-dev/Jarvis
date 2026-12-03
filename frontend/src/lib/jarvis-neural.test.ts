@@ -178,3 +178,18 @@ describe('light mode', () => {
     expect(sceneQuality(false, 2).pixelRatio).toBe(2);
   });
 });
+
+describe('holographic core', () => {
+  it('builds a compact, deterministic line geometry', async () => {
+    const { buildHoloGeometry, HOLO_LAYERS, HOLO_STATE_PARAMS } = await import('../components/Neural/holo-core');
+    const a = buildHoloGeometry();
+    const b = buildHoloGeometry();
+    expect(a.positions).toEqual(b.positions);
+    expect(a.segments).toBeGreaterThan(2000);
+    expect(a.segments).toBeLessThan(20000); // stays light for a laptop GPU
+    expect(a.layers.length).toBe(a.segments * 2);
+    expect(Math.max(...a.layers)).toBeLessThan(HOLO_LAYERS);
+    expect(HOLO_STATE_PARAMS.thinking.speed).toBeGreaterThan(HOLO_STATE_PARAMS.standby.speed);
+    expect(HOLO_STATE_PARAMS.error.error).toBe(1);
+  });
+});

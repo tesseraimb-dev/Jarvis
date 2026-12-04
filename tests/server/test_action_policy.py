@@ -18,6 +18,12 @@ from openjarvis.server.quick_actions import match_quick_action
         ("Já ligue para Vicente Zulian", "apple_app", {"action": "ligar", "numero": "+5511999999999"}),
         ("qual a temperatura agora?", "apple_app", {"action": "volume", "nivel": "50"}),
         ("me fale sobre Roma", "apple_app", {"action": "lembrete_criar", "titulo": "Roma"}),
+        # Seen in the traces: a file search for a general question, the
+        # calculator to "work out" the time.
+        ("e você sabe a capital da França?", "mac_find_files", {"query": "capital da França"}),
+        ("que horas são", "calculator", {"expression": "20:08 - 3*60"}),
+        ("me conte uma piada", "shell_exec", {"command": "fortune"}),
+        ("como você está?", "file_read", {"path": "~/notas.txt"}),
     ],
 )
 def test_unrequested_actions_are_refused(said, name, args):
@@ -33,7 +39,11 @@ def test_unrequested_actions_are_refused(said, name, args):
         ("ligue para 43 99876-5432", "apple_app", {"action": "ligar", "numero": "+5543998765432"}),
         ("crie um lembrete amanhã às 9h", "apple_app", {"action": "lembrete_criar", "titulo": "x"}),
         ("quais são meus eventos de hoje?", "apple_app", {"action": "eventos_hoje"}),
-        ("que horas são", "calculator", {"expression": "1+1"}),
+        ("quanto é 15 vezes 3", "calculator", {"expression": "15*3"}),
+        ("procure o arquivo do contrato", "mac_find_files", {"query": "contrato"}),
+        ("onde está a planilha de vendas?", "mac_find_files", {"query": "vendas"}),
+        ("leia o arquivo notas.txt", "file_read", {"path": "notas.txt"}),
+        ("rode no terminal o comando ls", "shell_exec", {"command": "ls"}),
     ],
 )
 def test_requested_actions_are_allowed(said, name, args):

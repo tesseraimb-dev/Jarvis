@@ -840,11 +840,13 @@ def _handle_agent(
     from openjarvis.server.action_policy import tool_allowed
 
     plain_request = req.messages[-1].content if req.messages else ""
+    # The user's own words, without the voice service's bracketed hint.
+    spoken_request = (plain_request or "").split("\n\n[Pedido feito por voz", 1)[0]
     with _get_agent_model_lock(agent):
         original_model = agent._model
         original_hook = getattr(agent, "_before_tool_call", None)
         if hasattr(agent, "_before_tool_call"):
-            agent._before_tool_call = lambda name, args: tool_allowed(plain_request or "", name, args)
+            agent._before_tool_call = lambda name, args: tool_allowed(spoken_request, name, args)
         if model:
             agent._model = model
         try:

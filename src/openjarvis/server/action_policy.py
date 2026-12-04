@@ -18,6 +18,13 @@ _CLOSE = re.compile(r"\b(fech\w*|encerr\w*|sai\w* d[oa]|quit|close)\b")
 _CALL = re.compile(r"\b(lig\w*|telefon\w*|cham\w*|facetime|call)\b")
 _CREATE = re.compile(r"\b(cri\w*|agend\w*|marc\w*|lembr\w*|anot\w*|adicion\w*|nota|evento|compromisso|reuniao)\b")
 _MEDIA = re.compile(r"\b(musica|toc\w*|paus\w*|volume|som|mud\w*|proxima|anterior|silenci\w*|play)\b")
+_FIND = re.compile(
+    r"\b(procur\w*|ach\w*|encontr\w*|localiz\w*|busqu\w*|busc\w*|arquivos?|pastas?|documentos?|"
+    r"planilhas?|pdf|onde (esta|estao|fica|ficam|salvei|guardei)|find)\b"
+)
+_READ = re.compile(r"\b(le|ler|leia|lendo|abr\w*|mostr\w*|resum\w*|conteudo|arquivos?|documentos?|read)\b")
+_SHELL = re.compile(r"\b(terminal|comando|shell|script|bash|zsh|instal\w*|execut\w*)\b")
+_MATH = re.compile(r"(\d|\b(calcul\w*|quanto (e|da)|soma|some|subtrai\w*|multiplic\w*|divid\w*|vezes|mais|menos|porcent\w*|raiz)\b)")
 _URL_SCHEMES = re.compile(r"^\s*(tel|telprompt|facetime|facetime-audio|sms|mailto|imessage)\s*:", re.I)
 
 
@@ -51,6 +58,17 @@ def tool_allowed(user_text: str, name: str, args: Dict[str, Any]) -> bool:
         if action in ("musica", "volume"):
             return bool(_MEDIA.search(said))
         return True
+    # Small models reach for these on their own ("capital da França" ->
+    # file search, "que horas são" -> calculator); only when the user's
+    # words call for them.
+    if name == "mac_find_files":
+        return bool(_FIND.search(said))
+    if name == "file_read":
+        return bool(_READ.search(said))
+    if name == "shell_exec":
+        return bool(_SHELL.search(said))
+    if name == "calculator":
+        return bool(_MATH.search(said))
     return True
 
 

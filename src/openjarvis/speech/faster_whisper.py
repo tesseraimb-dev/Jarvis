@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import logging
-import sys
+import math
 import os
+import sys
 import tempfile
 from inspect import signature
 from typing import List, Optional
@@ -23,6 +24,14 @@ except ImportError:
     ctranslate2 = None  # type: ignore[assignment]
 
 logger = logging.getLogger(__name__)
+
+
+def _segment_confidence(seg: object) -> Optional[float]:
+    """Mean token probability of a segment (0..1), from its avg_logprob."""
+    logprob = getattr(seg, "avg_logprob", None)
+    if not isinstance(logprob, (int, float)):
+        return None
+    return float(math.exp(min(0.0, logprob)))
 
 
 @SpeechRegistry.register("faster-whisper")
@@ -112,6 +121,7 @@ class FasterWhisperBackend(SpeechBackend):
         language: Optional[str] = None,
         hotwords: Optional[str] = None,
         beam_size: Optional[int] = None,
+        initial_prompt: Optional[str] = None,
     ) -> TranscriptionResult:
         """Transcribe audio bytes using Faster-Whisper."""
         try:
@@ -130,16 +140,26 @@ class FasterWhisperBackend(SpeechBackend):
                 kwargs: dict = {}
                 if language:
                     kwargs["language"] = language
-                # Older supported Faster-Whisper releases lack this keyword.
-                if hotwords and "hotwords" in signature(model.transcribe).parameters:
+                # Older supported Faster-Whisper releases lack these keywords.
+                accepted = signature(model.transcribe).parameters
+                hinted = False
+                if hotwords and "hotwords" in accepted:
                     # A vocabulary hint fixes names Whisper otherwise
-                    # mishears ("Jarvis" -> "Charis", "Service"). On its own
-                    # it can make the model "hear" the hinted word in noise,
-                    # so it always comes with the VAD filter (#1301).
+                    # mishears ("Jarvis" -> "Charis", "Service").
                     kwargs["hotwords"] = hotwords
+                    hinted = True
+                if initial_prompt and "initial_prompt" in accepted:
+                    # Example sentences in the user's language: short
+                    # Portuguese commands ("Chega.", "Feche o Safari.") are
+                    # transcribed far more accurately than with hotwords.
+                    kwargs["initial_prompt"] = initial_prompt
+                    hinted = True
+                if hinted and "vad_filter" in accepted:
+                    # On its own a hint can make the model "hear" the hinted
+                    # words in noise, so it always comes with the VAD filter
+                    # (#1301), permissive enough to keep a short "Jarvis"
+                    # said alone (the defaults dropped 0.6-0.9 s words).
                     kwargs["vad_filter"] = True
-                    # Permissive enough to keep a short "Jarvis" said on its
-                    # own (the default thresholds dropped 0.6-0.9 s words).
                     kwargs["vad_parameters"] = {
                         "threshold": 0.3,
                         "min_speech_duration_ms": 120,
@@ -174,7 +194,7 @@ class FasterWhisperBackend(SpeechBackend):
                 text=seg.text.strip(),
                 start=seg.start,
                 end=seg.end,
-                confidence=None,
+                confidence=_segment_confidence(seg),
             )
             for seg in segments_list
         ]

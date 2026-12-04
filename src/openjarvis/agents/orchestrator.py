@@ -143,7 +143,8 @@ class OrchestratorAgent(ToolUsingAgent):
             tool_name=tool_name,
             content=(
                 f"[Governance] Tool '{tool_name}' was not approved ({reason}). "
-                "Adjust your plan and try a different approach."
+                "Do not call it again for this request; adjust your plan or answer "
+                "the user directly."
             ),
             success=False,
         )

@@ -260,7 +260,7 @@ def test_wake_word_with_command_answers_directly(service):
 
 
 def test_wake_word_alone_listens_at_once(service, monkeypatch):
-    monkeypatch.setattr(service, "_capture_command", lambda noise: "que horas são?")
+    monkeypatch.setattr(service, "_capture_command", lambda noise, wait=7.0: "que horas são?")
     service._interaction("", UtteranceDetector())
     client = service.client
     # No spoken greeting: the chime, then straight to listening.
@@ -270,7 +270,7 @@ def test_wake_word_alone_listens_at_once(service, monkeypatch):
 
 
 def test_silence_after_greeting_returns_to_standby(service, monkeypatch):
-    monkeypatch.setattr(service, "_capture_command", lambda noise: "")
+    monkeypatch.setattr(service, "_capture_command", lambda noise, wait=7.0: "")
     service._interaction("", UtteranceDetector())
     assert service.client.chats == []
     assert _states(service.client)[-1] == "standby"
@@ -381,3 +381,72 @@ def test_yes_then_request(service, monkeypatch):
     service._interaction("bom dia", UtteranceDetector())
     assert svc.FOLLOW_UP_GO_AHEAD in service.client.synth
     assert service.client.chats[1][-1]["content"].startswith("toca uma música")
+
+
+@pytest.mark.parametrize(
+    ("text", "confidence", "unclear"),
+    [
+        ("Jokes.", 0.9, True),
+        ("vegador.", 0.9, True),
+        ("Não.", 0.9, False),
+        ("Chega.", 0.9, False),
+        ("abra o navegador", 0.9, False),
+        ("abra o navegador", 0.3, True),
+        ("", 0.1, False),
+    ],
+)
+def test_unclear_command(text, confidence, unclear):
+    from openjarvis.voice.service import unclear_command
+
+    assert unclear_command(text, confidence) is unclear
+
+
+@pytest.mark.parametrize(
+    ("said", "left"),
+    [
+        ("Olá, Jarvis.", ""),
+        ("Ola Jarvis.", ""),
+        ("Jarvis, que horas são?", "que horas são?"),
+        ("Obrigado, Jarvis.", "Obrigado"),
+        ("abra o Chrome", "abra o Chrome"),
+    ],
+)
+def test_strip_wake_prefix(said, left):
+    from openjarvis.voice.service import strip_wake_prefix
+
+    assert strip_wake_prefix(said) == left
+
+
+def test_unclear_follow_up_asks_to_repeat(service, monkeypatch):
+    import openjarvis.voice.service as svc
+
+    service.settings.follow_up = True
+    monkeypatch.setattr(svc, "FOLLOW_UP_PAUSE_SECONDS", 0)
+    answers = iter(["Jokes.", "não"])
+    monkeypatch.setattr(service, "_capture_command", lambda noise, wait=7.0: next(answers))
+    service._interaction("que horas são?", UtteranceDetector())
+    # "Jokes." is not sent to the model: JARVIS asks again, then "não" ends.
+    assert len(service.client.chats) == 1
+    assert svc.NOT_HEARD in service.client.synth
+    assert svc.FOLLOW_UP_GOODBYE in service.client.synth
+
+
+def test_unclear_twice_stops_without_guessing(service, monkeypatch):
+    import openjarvis.voice.service as svc
+
+    service.settings.follow_up = True
+    monkeypatch.setattr(svc, "FOLLOW_UP_PAUSE_SECONDS", 0)
+    answers = iter(["Jokes.", "vegador."])
+    monkeypatch.setattr(service, "_capture_command", lambda noise, wait=7.0: next(answers))
+    service._interaction("que horas são?", UtteranceDetector())
+    assert len(service.client.chats) == 1
+    assert service.client.synth.count(svc.NOT_HEARD) == 1
+
+
+def test_one_breath_fragment_is_asked_again(service, monkeypatch):
+    import openjarvis.voice.service as svc
+
+    monkeypatch.setattr(service, "_capture_command", lambda noise, wait=7.0: "abra o navegador")
+    service._interaction("vegador.", UtteranceDetector())
+    assert svc.NOT_HEARD in service.client.synth
+    assert service.client.chats[0][-1]["content"].startswith("abra o navegador")

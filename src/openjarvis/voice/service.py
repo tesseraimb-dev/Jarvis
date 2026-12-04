@@ -50,7 +50,9 @@ import numpy as np
 from openjarvis.voice.wakeword import (
     DetectorSettings,
     UtteranceDetector,
+    is_wake_token,
     match_wake_word,
+    normalize_text,
     pcm_to_wav,
 )
 
@@ -70,8 +72,12 @@ BACKEND_DOWN = "Não consigo falar com o servidor agora."
 VOICE_HINT = (
     "\n\n[Pedido feito por voz ao JARVIS. Responda em português do Brasil, de forma"
     " objetiva e natural para ser falada (até 4 frases, sem markdown, sem listas,"
-    " sem links). Se fizer uma pesquisa ou tarefa, diga claramente o resultado e"
-    " confirme quando terminar.]"
+    " sem links). Perguntas de conhecimento geral ou conversa: responda direto,"
+    " sem ferramentas. Use uma ferramenta só para a ação que o usuário pediu"
+    " nesta frase; nunca faça outra por conta própria. O texto vem do"
+    " reconhecimento de voz e pode trazer uma palavra trocada: se o pedido não"
+    " fizer sentido, peça para repetir. Se não tiver certeza de um fato, diga"
+    " que não sabe; nunca invente.]"
 )
 
 CONTEXT_TTL_SECONDS = 600
@@ -88,7 +94,8 @@ FOLLOW_UP_WAIT_SECONDS = 6.0
 _FOLLOW_NO = re.compile(
     r"^(n[aã]o|nada|s[oó] isso|era s[oó] isso|por enquanto( n[aã]o)?|t[aá] bom|t[aá] [oó]timo|"
     r"t[aá] tudo( bem)?|pode parar|para por aqui|chega|obrigad[oa]|valeu|de nada|tchau|at[eé] mais|"
-    r"n[aã]o preciso|n[aã]o,? obrigad[oa]|tudo certo|ok,? obrigad[oa])\b",
+    r"n[aã]o preciso|n[aã]o,? obrigad[oa]|tudo certo|ok,? obrigad[oa]|no|nope|mais nada|nenhuma?|"
+    r"(estou|t[oô]) bem|beleza|pode ir|dispensado)\b",
     re.IGNORECASE,
 )
 _FOLLOW_YES = re.compile(r"^(sim|quero|preciso|tem sim|claro|pode ser|aham|uhum)\b[\s,.!]*", re.IGNORECASE)
@@ -106,6 +113,40 @@ def classify_follow_up(text: str) -> "tuple[str, str]":
     if yes:
         return "yes", text[yes.end():].strip(" ,.!")
     return "request", text
+
+
+# Example sentences given to Whisper before every transcription. Measured on
+# the Mac with base/int8: short Portuguese commands went from frequent
+# misses ("Chega." -> "Jogos", "Abra o navegador" -> "Abrau o vécador") with
+# the "Jarvis" hotword and greedy decoding to almost none, at ~0.45 s.
+WHISPER_PROMPT = (
+    "Olá, Jarvis. Abra o navegador. Feche o Safari. Que horas são? "
+    "Qual a temperatura? Toque música. Ligue para o João. "
+    "Sim. Não, obrigado. Chega."
+)
+# Below this confidence a command is asked again instead of guessed.
+MIN_COMMAND_CONFIDENCE = 0.45
+NOT_HEARD = "Desculpe, não entendi. Pode repetir?"
+# Short words that are complete answers on their own.
+_SHORT_OK = re.compile(
+    r"^(sim|n[aã]o|ok|okay|chega|nada|valeu|obrigad[oa]|tchau|claro|isso|piada|clima|horas?|oi|ol[aá]|opa|"
+    r"tempo|data|m[uú]sica|pausa|pausar|pr[oó]xima|volume|mudo)$",
+    re.IGNORECASE,
+)
+
+
+def unclear_command(text: str, confidence: float = 1.0) -> bool:
+    """Whether a captured command is too unsure to act on: a low-confidence
+    transcript, or one short fragment that is not a complete answer
+    ("Jokes.", "o vegador.")."""
+    words = re.sub(r"[^\w\s]", " ", text or "").split()
+    if not words:
+        return False
+    if confidence < MIN_COMMAND_CONFIDENCE:
+        return True
+    if len(words) == 1:
+        return not _SHORT_OK.match(words[0])
+    return False
 
 
 # Seconds at the start of each utterance checked for the wake word.
@@ -195,12 +236,24 @@ def wav_envelope(wav: bytes, step_seconds: float = 0.05) -> List[float]:
     return [round(float(v) / peak, 3) for v in rms]
 
 
+_GREETINGS = frozenset({"ola", "oi", "ei", "ok", "hey", "e", "ai", "opa", "bom", "boa", "dia", "tarde", "noite"})
+
+
 def strip_wake_prefix(text: str) -> str:
-    """Drop a repeated wake word at the start of a command."""
-    match = match_wake_word(text, strict=True)
-    if match.matched and match.command:
+    """Drop a repeated wake word at the start of a command ("Olá, Jarvis"
+    on its own leaves nothing) and a trailing one ("Obrigado, Jarvis")."""
+    words = text.strip().split()
+    tokens = [normalize_text(w).split(" ")[0] for w in words]
+    if words and is_wake_token(tokens[-1], strict=True):
+        # "Obrigado, Jarvis" / "Olá, Jarvis": drop the trailing wake word.
+        words, tokens = words[:-1], tokens[:-1]
+        if all(t in _GREETINGS for t in tokens if t):
+            return ""
+        return " ".join(words).rstrip(" ,;:-").strip()
+    match = match_wake_word(" ".join(words), strict=True)
+    if match.matched:
         return match.command
-    return text.strip()
+    return " ".join(words).strip()
 
 
 # ---------------------------------------------------------------------------
@@ -519,10 +572,21 @@ class Transcriber:
         self.transcribe(pcm_to_wav(noise))
 
     def transcribe(self, wav: bytes) -> str:
+        return self.transcribe_scored(wav)[0]
+
+    def transcribe_scored(self, wav: bytes) -> "tuple[str, float]":
+        """Text and confidence (0..1, the weakest segment's mean token
+        probability; 1.0 when nothing was said)."""
         result = self._backend.transcribe(
-            wav, format="wav", language=self.language, hotwords="Jarvis", beam_size=1
+            wav,
+            format="wav",
+            language=self.language,
+            initial_prompt=WHISPER_PROMPT if self.language == "pt" else None,
+            hotwords=None if self.language == "pt" else "Jarvis",
+            beam_size=5,
         )
-        return (result.text or "").strip()
+        scores = [s.confidence for s in (result.segments or []) if s.confidence is not None]
+        return (result.text or "").strip(), (min(scores) if scores else 1.0)
 
 
 # ---------------------------------------------------------------------------
@@ -585,6 +649,7 @@ class VoiceService:
         self._stop = threading.Event()
         self._server_ok = False
         self._last_activation = 0.0
+        self._last_confidence = 1.0
         self.mic = Microphone()
         self.speaker = Speaker()
         self.client: Optional[BackendClient] = None
@@ -720,6 +785,8 @@ class VoiceService:
                 continue
             match = match_wake_word(text)
             if not match.matched:
+                if text.strip():
+                    logger.info("Ouvido sem ativação: %r", text[:80])
                 continue
             now = time.monotonic()
             if now - self._last_activation < 1.5:
@@ -779,9 +846,42 @@ class VoiceService:
             utterance = detector.feed(frame)
             if utterance is not None and self.transcriber:
                 t0 = time.monotonic()
-                text = strip_wake_prefix(self.transcriber.transcribe(pcm_to_wav(utterance)))
-                logger.info("Comando: %r (transcrição em %.2f s)", text, time.monotonic() - t0)
+                raw, confidence = self.transcriber.transcribe_scored(pcm_to_wav(utterance))
+                text = strip_wake_prefix(raw)
+                logger.info(
+                    "Comando: %r (confiança %.2f, transcrição em %.2f s)",
+                    raw, confidence, time.monotonic() - t0,
+                )
+                if not raw.strip():
+                    # A noise or the echo of JARVIS's own voice, not words:
+                    # keep listening until the time is up.
+                    detector.reset()
+                    detector.skip_calibration(noise_floor)
+                    continue
+                if not text:
+                    # Only the wake word again ("Olá, Jarvis"): keep listening
+                    # for the request itself.
+                    detector.reset()
+                    detector.skip_calibration(noise_floor)
+                    deadline = time.monotonic() + wait
+                    continue
+                self._last_confidence = confidence
                 return text
+        return ""
+
+    def _listen_for_request(self, noise_floor: float, wait: float = 7.0) -> str:
+        """Capture a request; when it was not understood, ask once to repeat
+        instead of acting on a guess. Returns "" when nothing usable came."""
+        for attempt in range(2):
+            self._last_confidence = 1.0
+            text = self._capture_command(noise_floor, wait=wait)
+            if not unclear_command(text, self._last_confidence):
+                return text
+            logger.info("Não entendido: %r (confiança %.2f)", text, self._last_confidence)
+            if attempt == 0 and self.client:
+                self._say(NOT_HEARD)
+                self.client.report("listening")
+                self.mic.flush()
         return ""
 
     def _say(self, text: str, *, response: Optional[str] = None) -> None:
@@ -837,12 +937,17 @@ class VoiceService:
             client.report("standby")
             return
 
+        if command and unclear_command(command):
+            # "Jarvis, <fragment>": ask again rather than act on a guess.
+            logger.info("Não entendido: %r", command)
+            self._say(NOT_HEARD)
+            command = ""
         if not command:
             # "Jarvis" on its own: the chime already played; listen at once
             # for the request instead of saying "À disposição." first.
             client.report("listening")
             self.mic.flush()
-            command = self._capture_command(wake_detector.noise_floor)
+            command = self._listen_for_request(wake_detector.noise_floor)
             if not command:
                 client.report("standby")
                 return
@@ -894,9 +999,22 @@ class VoiceService:
         self._say(FOLLOW_UP_QUESTION)
         client.report("listening")
         self.mic.flush()
-        answer = self._capture_command(noise_floor, wait=FOLLOW_UP_WAIT_SECONDS)
-        kind, rest = classify_follow_up(answer)
-        logger.info("Continuação: %r -> %s", answer, kind)
+        kind, rest = "silence", ""
+        for attempt in range(2):
+            self._last_confidence = 1.0
+            answer = self._capture_command(noise_floor, wait=FOLLOW_UP_WAIT_SECONDS)
+            kind, rest = classify_follow_up(answer)
+            if kind == "request" and unclear_command(rest, self._last_confidence):
+                kind = "unclear"
+            logger.info("Continuação: %r -> %s", answer, kind)
+            if kind != "unclear":
+                break
+            if attempt == 0:
+                self._say(NOT_HEARD)
+                client.report("listening")
+                self.mic.flush()
+        if kind == "unclear":
+            return ""
         if kind == "silence":
             return ""
         if kind == "no":
@@ -906,7 +1024,7 @@ class VoiceService:
             self._say(FOLLOW_UP_GO_AHEAD)
             client.report("listening")
             self.mic.flush()
-            return self._capture_command(noise_floor, wait=FOLLOW_UP_WAIT_SECONDS)
+            return self._listen_for_request(noise_floor, wait=FOLLOW_UP_WAIT_SECONDS)
         return rest
 
 

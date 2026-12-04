@@ -250,3 +250,27 @@ def test_faster_whisper_without_hotwords_keeps_defaults():
         backend.transcribe(b"audio", language="en")
 
     assert model.transcribe.call_args.kwargs == {"language": "en"}
+
+
+def test_faster_whisper_initial_prompt_with_vad_and_confidence():
+    """A Portuguese example prompt goes with the VAD filter; segment
+    confidence comes from avg_logprob."""
+    import math
+
+    model = _mock_model()
+    info = model.transcribe.return_value[1]
+    seg = MagicMock(text=" Chega.", start=0.0, end=0.6, avg_logprob=-0.2)
+    calls = []
+
+    def transcribe(path, *, language=None, initial_prompt=None, vad_filter=False, vad_parameters=None, beam_size=None):
+        calls.append((initial_prompt, vad_filter, beam_size))
+        return ([seg], info)
+
+    model.transcribe = transcribe
+    with patch("openjarvis.speech.faster_whisper.WhisperModel", return_value=model):
+        backend = FasterWhisperBackend(model_size="base", device="cpu")
+        result = backend.transcribe(b"audio", language="pt", initial_prompt="Olá, Jarvis.", beam_size=5)
+
+    assert calls == [("Olá, Jarvis.", True, 5)]
+    assert result.text == "Chega."
+    assert result.segments[0].confidence == pytest.approx(math.exp(-0.2))

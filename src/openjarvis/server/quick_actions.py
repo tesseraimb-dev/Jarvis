@@ -103,6 +103,28 @@ class JarvisInfoTool:
         return ToolResult(tool_name="jarvis_info", content=text, success=True)
 
 
+# An open verb anywhere in the sentence and a site address in it:
+# "eu quero que você abra no navegador um site chamado tessera.imb.br".
+_OPEN_ANYWHERE = re.compile(r"\b(?:abr[aeio]|abrir|entr[ae]|acess[ae]|v[aá])\b", re.IGNORECASE)
+_DOMAIN_TOKEN = re.compile(
+    r"(?:https?://)?[\w-]+(?:\s*\.\s*[\w-]+)*\s*\.\s*(?:com|br|org|net|io|dev|ai|gov|edu|app|me|tv)\b(?:/\S*)?",
+    re.IGNORECASE,
+)
+
+
+def _site_in_sentence(text: str) -> Optional[str]:
+    if not _OPEN_ANYWHERE.search(text):
+        return None
+    from openjarvis.tools.mac_control import as_url, known_site
+
+    for m in _DOMAIN_TOKEN.finditer(text):
+        address = m.group(0)
+        url = known_site(address) or as_url(address)
+        if url:
+            return url
+    return None
+
+
 @dataclass(frozen=True)
 class QuickAction:
     tool: str
@@ -128,6 +150,9 @@ def match_quick_action(text: str) -> Optional[QuickAction]:
     media = match_media_action(text)
     if media is not None:
         return media
+    site = _site_in_sentence(text)
+    if site:
+        return QuickAction(tool="mac_open", params={"target": site})
     if _COMPLEX.search(text):
         return None
     candidates = [text]
@@ -192,6 +217,8 @@ def reply_for(action: QuickAction, ok: bool, content: str) -> str:
     if action.tool in ("apple_app", "jarvis_info"):
         return first
     spoken = str(next(iter(action.params.values()), "")).strip()
+    if spoken.startswith("http"):
+        spoken = "o site " + re.sub(r"^https?://(?:www\.)?", "", spoken).rstrip("/")
     if action.tool == "mac_close_app":
         if first.endswith("já estava fechado."):
             return first
@@ -205,6 +232,7 @@ _CLAIM = re.compile(
     # Claims that something was done, or lists of results; not mere mentions
     # (describing what JARVIS can do names reminders, events, notes...).
     r"\b(abri|fechei|iniciei|executei|encerrei|criei|agendei|adicionei|anotei|liguei|pausei|"
+    r"vou (?:abrir|fechar|iniciar|criar|agendar|ligar|tocar|pausar)|abrindo|fechando|"
     r"(?:foi|foram|est[aá]|est[aã]o)\s+(?:abert|fechad|criad|agendad|adicionad|anotad|pausad|tocand)\w*|"
     r"volume\s+(?:em|no|para)\s+\d+|"
     r"aqui\s+est[aã]o\s+(?:os\s+|as\s+)?(?:seus\s+|suas\s+|meus\s+)?(?:eventos|lembretes|compromissos|notas))\b",

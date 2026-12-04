@@ -141,11 +141,71 @@ def resolve_app_name(name: str) -> str:
     return APP_ALIASES.get(key, _clean_target(name))
 
 
+def spoken_domain(text: str) -> str:
+    """A site address as Whisper writes it, made typeable: no accents,
+    lower case, "ponto" and spaces around dots removed ("Téssera.imb.br."
+    -> "tessera.imb.br")."""
+    t = _plain(text)
+    t = re.sub(r"\s+ponto\s+", ".", t)
+    t = re.sub(r"\s*\.\s*", ".", t)
+    return t.strip(" .,;:!?\"'")
+
+
 def as_url(target: str) -> Optional[str]:
     t = target.strip()
+    if not t.lower().startswith("http"):
+        t = spoken_domain(t)
     if not _URL_RE.match(t):
         return None
     return t if t.lower().startswith("http") else f"https://{t}"
+
+
+def sites_path() -> Path:
+    return Path.home() / ".openjarvis" / "sites.json"
+
+
+def load_sites() -> dict:
+    """The user's own sites, ``{"tessera": "https://tessera.imb.br"}``."""
+    import json
+
+    try:
+        data = json.loads(sites_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    return {_plain(str(k)): str(v) for k, v in data.items() if str(v).startswith("http")}
+
+
+def _distance(a: str, b: str) -> int:
+    prev = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        cur = [i]
+        for j, cb in enumerate(b, 1):
+            cur.append(min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (ca != cb)))
+        prev = cur
+    return prev[-1]
+
+
+def known_site(target: str) -> Optional[str]:
+    """URL of one of the user's sites named in ``target``: by its name
+    ("a Téssera") or its address heard slightly wrong ("tessera.ymb.br")."""
+    sites = load_sites()
+    if not sites:
+        return None
+    said = spoken_domain(_clean_target(target))
+    said = re.sub(r"^(?:https?://)?(?:www\.)?", "", said).rstrip("/")
+    if not said:
+        return None
+    best, best_d = None, 99
+    for name, url in sites.items():
+        host = re.sub(r"^https?://(?:www\.)?", "", url).split("/")[0].lower()
+        for option in (name, host):
+            d = _distance(said, option)
+            limit = 0 if len(option) < 5 else (1 if len(option) < 8 else 2)
+            if d <= limit and d < best_d:
+                best, best_d = url, d
+    return best
 
 
 def _run(cmd: List[str], timeout: float = 15.0) -> subprocess.CompletedProcess:
@@ -167,6 +227,14 @@ def _find_app(name: str) -> Optional[str]:
     apps = [line for line in out.splitlines() if line.endswith(".app")]
     apps.sort(key=lambda p: (not p.startswith(("/Applications", "/System/Applications")), len(p)))
     return apps[0] if apps else None
+
+
+def name_matches(said: str, path: str) -> bool:
+    """Whether every word said is a whole word of the item's name: a
+    misheard word ("terrado") must not open "Desterrado.pdf"."""
+    words = re.findall(r"\w+", _plain(said))
+    name = set(re.findall(r"\w+", _plain(Path(path).stem)))
+    return bool(words) and all(w in name for w in words)
 
 
 def find_files(query: str, limit: int = 10) -> List[str]:
@@ -270,9 +338,18 @@ class MacOpenTool(BaseTool):
         app_args = ["-a", resolve_app_name(with_app)] if with_app else []
         target = _clean_target(raw)
 
+        # One of the user's own sites, by name or by an address heard
+        # slightly wrong ("téssera.ymb.br" -> https://tessera.imb.br).
+        mine = known_site(target)
+        if mine:
+            res = _run(["open", *(app_args or browser_args()), mine])
+            if res.returncode == 0:
+                return _ok("mac_open", f"Site aberto: {mine}")
+            return _fail("mac_open", f"Não consegui abrir {mine}: {res.stderr.strip()}")
+
         # "site do g1": a website by name, never a local document.
         site = re.match(r"^(?:(?:o|a)\s+)?(?:site|p[aá]gina)\s+(?:d[oa]s?\s+|de\s+)?(?P<name>.+)$", raw.strip(), re.IGNORECASE)
-        if site and not as_url(target):
+        if site and not as_url(target) and not as_url(site.group("name")):
             from urllib.parse import quote_plus
 
             name = site.group("name").strip()
@@ -282,7 +359,7 @@ class MacOpenTool(BaseTool):
                 return _ok("mac_open", f"Site aberto: {name}")
             return _fail("mac_open", f"Não consegui abrir o site {name}: {res.stderr.strip()}")
 
-        url = as_url(target)
+        url = as_url(target) or (as_url(site.group("name")) if site else None)
         if url:
             res = _run(["open", *(app_args or browser_args()), url])
             if res.returncode == 0:
@@ -316,12 +393,12 @@ class MacOpenTool(BaseTool):
         if res.returncode == 0:
             return _ok("mac_open", f"Aplicativo aberto: {app}")
         found_app = _find_app(app)
-        if found_app:
+        if found_app and name_matches(app, found_app):
             res = _run(["open", found_app])
             if res.returncode == 0:
                 return _ok("mac_open", f"Aplicativo aberto: {Path(found_app).stem}")
 
-        matches = find_files(target, limit=5)
+        matches = [m for m in find_files(target, limit=10) if name_matches(target, m)][:5]
         if matches:
             res = _run(["open", *app_args, matches[0]])
             if res.returncode == 0:

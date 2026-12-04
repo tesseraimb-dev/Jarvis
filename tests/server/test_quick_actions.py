@@ -12,7 +12,7 @@ from openjarvis.server.quick_actions import QuickAction, match_quick_action, rep
     [
         ("Abra o navegador", "mac_open", "o navegador"),
         ("Jarvis, abre a calculadora.", "mac_open", "a calculadora"),
-        ("abrir youtube.com", "mac_open", "youtube.com"),
+        ("abrir youtube.com", "mac_open", "https://youtube.com"),
         ("pode abrir o Spotify, por favor?", "mac_open", "o Spotify"),
         ("feche a Calculadora", "mac_close_app", "a Calculadora"),
         ("Encerre o Safari agora", "mac_close_app", "o Safari"),
@@ -129,3 +129,31 @@ def test_describing_capabilities_is_not_a_claim():
     assert guard_unperformed_claim(reply, []) == reply
     assert "Não consegui confirmar" in guard_unperformed_claim("Pronto, o lembrete foi criado.", [])
     assert "Não consegui confirmar" in guard_unperformed_claim("Aqui estão os seus eventos: reunião às 14h", [])
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "Entra no site téssera.ymb.br.",
+        "Abra téssera.imb.br",
+        "eu quero que você abra no navegador um site chamado tesera.imb.br.",
+    ],
+)
+def test_my_site_opens_from_any_phrasing(monkeypatch, tmp_path, said):
+    import json
+
+    from openjarvis.tools import mac_control
+
+    path = tmp_path / "sites.json"
+    path.write_text(json.dumps({"tessera": "https://tessera.imb.br"}), encoding="utf-8")
+    monkeypatch.setattr(mac_control, "sites_path", lambda: path)
+    action = match_quick_action(said)
+    assert action is not None and action.tool == "mac_open"
+    assert action.params["target"] == "https://tessera.imb.br"
+
+
+def test_future_claim_without_action_is_not_passed_on():
+    from openjarvis.server.quick_actions import HONEST_FALLBACK, guard_unperformed_claim
+
+    said = "Vou abrir o site tesera.imb.br no seu navegador agora mesmo!"
+    assert guard_unperformed_claim(said, []) == HONEST_FALLBACK

@@ -123,6 +123,21 @@ WHISPER_PROMPT = (
     "Qual a temperatura? Toque música. Ligue para o João. "
     "Sim. Não, obrigado. Chega."
 )
+
+
+def whisper_prompt() -> str:
+    """WHISPER_PROMPT plus the addresses of the user's own sites
+    (~/.openjarvis/sites.json), so "tessera.imb.br" is written as such."""
+    try:
+        from openjarvis.tools.mac_control import load_sites
+
+        hosts = [re.sub(r"^https?://(?:www\.)?", "", u).split("/")[0] for u in load_sites().values()]
+    except Exception:  # noqa: BLE001 - the base prompt still works
+        hosts = []
+    extra = " ".join(f"Abra o site {h}." for h in hosts[:5])
+    return f"{WHISPER_PROMPT} {extra}".strip()
+
+
 # Below this confidence a command is asked again instead of guessed.
 MIN_COMMAND_CONFIDENCE = 0.45
 NOT_HEARD = "Desculpe, não entendi. Pode repetir?"
@@ -562,6 +577,7 @@ class Transcriber:
         self._backend = FasterWhisperBackend(
             model_size=model_size, device="auto", compute_type="int8", cpu_threads=2
         )
+        self._prompt = whisper_prompt() if (language or "") == "pt" else None
 
     def warm_up(self) -> None:
         # A faint noise instead of digital silence, which makes Whisper's
@@ -580,7 +596,7 @@ class Transcriber:
             wav,
             format="wav",
             language=self.language,
-            initial_prompt=WHISPER_PROMPT if self.language == "pt" else None,
+            initial_prompt=getattr(self, "_prompt", None) or (WHISPER_PROMPT if self.language == "pt" else None),
             hotwords=None if self.language == "pt" else "Jarvis",
             beam_size=5,
         )

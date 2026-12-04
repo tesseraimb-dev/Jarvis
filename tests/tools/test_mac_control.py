@@ -157,3 +157,58 @@ def test_in_app_suffix(monkeypatch, on_mac, tmp_path):
         ["open", str(tmp_path / "Downloads")],
         ["open", "-a", "Google Chrome", "https://youtube.com"],
     ]
+
+
+@pytest.fixture
+def my_sites(monkeypatch, tmp_path):
+    import json
+
+    path = tmp_path / "sites.json"
+    path.write_text(json.dumps({"Téssera": "https://tessera.imb.br"}), encoding="utf-8")
+    monkeypatch.setattr(mac_control, "sites_path", lambda: path)
+
+
+def test_spoken_addresses_become_urls():
+    assert as_url("Téssera.imb.br.") == "https://tessera.imb.br"
+    assert as_url("tessera ponto imb ponto br") == "https://tessera.imb.br"
+
+
+@pytest.mark.parametrize("said", ["téssera.ymb.br", "tesera.imb.br", "a Téssera", "site da téssera", "tessera.imb.br"])
+def test_known_site_by_name_or_address_heard_wrong(my_sites, said):
+    assert mac_control.known_site(said) == "https://tessera.imb.br"
+
+
+@pytest.mark.parametrize("said", ["terrado", "google", "g1.globo.com", ""])
+def test_unknown_names_are_not_my_site(my_sites, said):
+    assert mac_control.known_site(said) is None
+
+
+def test_site_by_address_is_opened_not_searched(monkeypatch, on_mac):
+    # "Entra no site téssera.imb.br" must open the address, not a search.
+    monkeypatch.setattr(mac_control, "load_sites", lambda: {})
+    rec = _Recorder([(0, "")])
+    monkeypatch.setattr(mac_control, "_run", rec)
+    monkeypatch.setattr(mac_control, "browser_args", lambda: ["-a", "Google Chrome"])
+    assert MacOpenTool().execute(target="site téssera.imb.br").success
+    assert rec.calls == [["open", "-a", "Google Chrome", "https://tessera.imb.br"]]
+
+
+def test_misheard_word_does_not_open_a_random_file(monkeypatch, on_mac):
+    monkeypatch.setattr(mac_control, "load_sites", lambda: {})
+    rec = _Recorder([(1, "")])  # "open -a terrado" fails
+    monkeypatch.setattr(mac_control, "_run", rec)
+    monkeypatch.setattr(mac_control, "_find_app", lambda name: "/Applications/Desterrado Pro.app")
+    monkeypatch.setattr(mac_control, "find_files", lambda q, limit=10: ["/Users/x/Desterrado.pdf"])
+    result = MacOpenTool().execute(target="o terrado")
+    assert not result.success
+    assert len(rec.calls) == 1
+
+
+def test_document_with_the_spoken_name_still_opens(monkeypatch, on_mac):
+    monkeypatch.setattr(mac_control, "load_sites", lambda: {})
+    rec = _Recorder([(1, ""), (0, "")])
+    monkeypatch.setattr(mac_control, "_run", rec)
+    monkeypatch.setattr(mac_control, "_find_app", lambda name: None)
+    monkeypatch.setattr(mac_control, "find_files", lambda q, limit=10: ["/Users/x/Relatório de Vendas 2026.xlsx"])
+    assert MacOpenTool().execute(target="relatório de vendas").success
+    assert rec.calls[-1] == ["open", "/Users/x/Relatório de Vendas 2026.xlsx"]

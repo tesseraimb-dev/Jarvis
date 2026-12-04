@@ -450,3 +450,17 @@ def test_one_breath_fragment_is_asked_again(service, monkeypatch):
     service._interaction("vegador.", UtteranceDetector())
     assert svc.NOT_HEARD in service.client.synth
     assert service.client.chats[0][-1]["content"].startswith("abra o navegador")
+
+
+def test_whisper_prompt_includes_my_sites(monkeypatch, tmp_path):
+    import json
+
+    from openjarvis.tools import mac_control
+    from openjarvis.voice.service import WHISPER_PROMPT, whisper_prompt
+
+    path = tmp_path / "sites.json"
+    path.write_text(json.dumps({"tessera": "https://tessera.imb.br/"}), encoding="utf-8")
+    monkeypatch.setattr(mac_control, "sites_path", lambda: path)
+    prompt = whisper_prompt()
+    assert prompt.startswith(WHISPER_PROMPT)
+    assert "tessera.imb.br." in prompt

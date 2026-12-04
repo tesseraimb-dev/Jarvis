@@ -233,6 +233,30 @@ def run_action(action: str, p: dict) -> Tuple[bool, str]:
     return False, f"Ação desconhecida: {action}. Use uma de: {', '.join(ACTIONS)}."
 
 
+# Read-only AppleScript per app: running it from the JARVIS server makes
+# macOS ask once to allow the automation (Privacy & Security -> Automation).
+PERMISSION_PROBES = {
+    "Calendário": ("Calendar", "count calendars"),
+    "Lembretes": ("Reminders", "count lists"),
+    "Contatos": ("Contacts", "count people"),
+    "Notas": ("Notes", "count notes"),
+    "Música": ("Music", "player state as string"),
+}
+
+
+def check_permissions(timeout: float = 90.0) -> list:
+    """Ask each Apple app for something harmless and report which ones the
+    server may control. Apps that were closed are closed again afterwards."""
+    results = []
+    for label, (app, command) in PERMISSION_PROBES.items():
+        _ok, running = _osascript(f'application "{app}" is running')
+        ok, out = _osascript(f'tell application "{app}" to {command}', timeout=timeout)
+        if running.strip() == "false":
+            _osascript(f'tell application "{app}" to quit')
+        results.append({"app": label, "allowed": ok, "detail": "" if ok else out})
+    return results
+
+
 @ToolRegistry.register("apple_app")
 class AppleAppTool(BaseTool):
     """Calendar, Reminders, Notes, Music and volume on the Mac."""
@@ -278,4 +302,4 @@ class AppleAppTool(BaseTool):
         return ToolResult(tool_name="apple_app", content=text + (DONE if ok else ""), success=ok)
 
 
-__all__ = ["ACTIONS", "AppleAppTool", "parse_when", "run_action"]
+__all__ = ["ACTIONS", "PERMISSION_PROBES", "AppleAppTool", "check_permissions", "parse_when", "run_action"]

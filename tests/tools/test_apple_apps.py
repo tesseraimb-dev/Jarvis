@@ -73,3 +73,27 @@ def test_instant_media_commands(text, params):
 def test_questions_are_not_media_commands(text):
     action = match_quick_action(text)
     assert action is None or action.tool != "apple_app"
+
+
+def test_check_permissions_reports_each_app_and_closes_what_it_opened(monkeypatch):
+    from openjarvis.tools import apple_apps
+
+    calls = []
+
+    def fake(script, timeout=20.0):
+        calls.append(script)
+        if script.endswith("is running"):
+            return True, "true" if "Music" in script else "false"
+        if "Contacts" in script and script.startswith("tell"):
+            return False, "O macOS ainda não autorizou o JARVIS a controlar este app."
+        return True, "1"
+
+    monkeypatch.setattr(apple_apps, "_osascript", fake)
+    results = apple_apps.check_permissions()
+
+    assert [r["app"] for r in results] == list(apple_apps.PERMISSION_PROBES)
+    assert [r["allowed"] for r in results] == [True, True, False, True, True]
+    assert "autorizou" in results[2]["detail"]
+    # Closed apps are quit again; Music was already open and stays.
+    quits = [c for c in calls if c.endswith("to quit")]
+    assert len(quits) == 4 and not any("Music" in q for q in quits)

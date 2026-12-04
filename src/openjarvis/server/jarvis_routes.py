@@ -763,6 +763,22 @@ def create_jarvis_router() -> APIRouter:
         weather_cache.update(at=now, data=data)
         return data
 
+    @router.post("/permissions/check")
+    async def jarvis_permissions_check(request: Request) -> Dict[str, Any]:
+        """Ask macOS, from the server process that runs the tools, to allow
+        controlling Calendar, Reminders, Contacts, Notes and Music. Each app
+        not yet decided shows one "allow" dialog. Local requests only."""
+        import sys
+
+        host = request.client.host if request.client else ""
+        if host not in ("127.0.0.1", "::1", "localhost"):
+            raise HTTPException(status_code=403, detail="Somente no próprio Mac.")
+        if sys.platform != "darwin":
+            return {"apps": [], "detail": "Disponível só no macOS."}
+        from openjarvis.tools.apple_apps import check_permissions
+
+        return {"apps": await asyncio.to_thread(check_permissions)}
+
     @router.get("/voice/config")
     async def jarvis_voice_config() -> Dict[str, Any]:
         return load_voice_config()

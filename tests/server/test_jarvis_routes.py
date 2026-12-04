@@ -341,3 +341,24 @@ def test_weather_is_cached(monkeypatch):
     assert first["temperature"] == 24.4 and first["city"]
     assert second == first
     assert len(calls) == 1
+
+
+def test_permissions_check_only_from_the_mac(client):
+    """It opens Apple apps and shows macOS dialogs: never for remote callers."""
+    http, _app = client
+    resp = http.post("/v1/jarvis/permissions/check")
+    assert resp.status_code == 403
+
+
+def test_permissions_check_local(client, monkeypatch):
+    import sys
+
+    from openjarvis.tools import apple_apps
+
+    http, app = client
+    local = TestClient(app, client=("127.0.0.1", 50000))
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setattr(apple_apps, "check_permissions", lambda: [{"app": "Notas", "allowed": True, "detail": ""}])
+    resp = local.post("/v1/jarvis/permissions/check")
+    assert resp.status_code == 200
+    assert resp.json()["apps"][0]["app"] == "Notas"

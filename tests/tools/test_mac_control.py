@@ -173,7 +173,7 @@ def test_spoken_addresses_become_urls():
     assert as_url("tessera ponto imb ponto br") == "https://tessera.imb.br"
 
 
-@pytest.mark.parametrize("said", ["téssera.ymb.br", "tesera.imb.br", "a Téssera", "site da téssera", "tessera.imb.br"])
+@pytest.mark.parametrize("said", ["téssera.ymb.br", "tesera.imb.br", "a Téssera", "site da téssera", "o site da Téssera", "tessera.imb.br"])
 def test_known_site_by_name_or_address_heard_wrong(my_sites, said):
     assert mac_control.known_site(said) == "https://tessera.imb.br"
 

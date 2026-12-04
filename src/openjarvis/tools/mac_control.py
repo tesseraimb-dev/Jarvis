@@ -126,6 +126,7 @@ def _plain(text: str) -> str:
 
 def _clean_target(target: str) -> str:
     target = target.strip().strip("\"'“”‘’").strip()
+    target = _ARTICLES.sub("", target).strip()  # "o site da X"
     target = re.sub(
         r"^(app|aplicativo|programa|site|pasta|arquivo|documento)(\s+(do|da|de))?\s+",
         "",

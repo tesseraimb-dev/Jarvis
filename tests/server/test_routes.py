@@ -1684,6 +1684,23 @@ class TestModelsEndpoint:
         assert [item["id"] for item in resp.json()["data"]] == [model]
         assert resp.json()["data"][0]["owned_by"] == "nim"
 
+    def test_nim_catalog_hidden_next_to_a_local_model(self):
+        """A NIM catalog beside Ollama must not look like installed models."""
+        from openjarvis.engine.multi import MultiEngine
+
+        ollama = _make_engine(models=["qwen3.5:4b"])
+        ollama.engine_id = "ollama"
+        ollama.is_cloud = False
+        nim = _make_engine(models=["meta/llama-3.1-70b-instruct", "google/gemma-3-4b-it"])
+        nim.engine_id = "nim"
+        engine = MultiEngine([("ollama", ollama), ("nim", nim)])
+        app = create_app(engine, "qwen3.5:4b", config=_test_config())
+
+        resp = TestClient(app).get("/v1/models")
+
+        assert resp.status_code == 200
+        assert [item["id"] for item in resp.json()["data"]] == ["qwen3.5:4b"]
+
     @pytest.mark.parametrize("multi", [False, True])
     def test_nim_provider_model_streams_through_active_engine(self, multi):
         """A NIM ``org/model`` ID must not bypass its engine to OpenRouter."""

@@ -1,19 +1,18 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router';
 import { NeuralSphere } from '../components/Neural/NeuralSphere';
-import { OrbitalConnectors } from '../components/Neural/OrbitalConnectors';
 import { startPresence, usePresenceStore, useVisualState } from '../lib/jarvis-presence';
 import { enterRestWindow, exitRestWindow } from '../lib/rest-mode';
-import { coreLevel, useTtsPresenceSync } from './NeuralCorePage';
+import { CoreClock, coreLevel, useNow, useTtsPresenceSync, useWeather } from './NeuralCorePage';
 
-/** Full-screen rest mode: the core, its rings and a discreet ONLINE marker. */
+/** Full-screen rest mode: the same clean screen as the core page (sphere,
+ * time, date and temperature), without controls and the cursor hidden. */
 export function RestModePage() {
   const navigate = useNavigate();
   const state = useVisualState();
-  const connectors = usePresenceStore((s) => s.connectors);
   const remote = usePresenceStore((s) => s.remote);
-  const connection = usePresenceStore((s) => s.connection);
-  const [now, setNow] = useState(() => new Date());
+  const now = useNow();
+  const weather = useWeather();
   const leaving = useRef(false);
   const origin = useRef<{ x: number; y: number } | null>(null);
 
@@ -22,10 +21,8 @@ export function RestModePage() {
 
   useEffect(() => {
     void enterRestWindow();
-    const id = setInterval(() => setNow(new Date()), 30_000);
     document.body.style.cursor = 'none';
     return () => {
-      clearInterval(id);
       document.body.style.cursor = '';
     };
   }, []);
@@ -66,29 +63,12 @@ export function RestModePage() {
     }
   }, [remote.state, navigate]);
 
-  const online = connection === 'online';
-
   return (
     <div className="fixed inset-0 z-50 overflow-hidden" style={{ background: '#000000' }} aria-label="Modo descanso do JARVIS">
-      <div className="absolute inset-x-0 top-0 bottom-[20vh]">
-        <NeuralSphere state={state} levelSource={coreLevel} ambient maxFps={30} fill={0.55} />
-        <OrbitalConnectors connectors={connectors} active={remote.active_connectors} recent={remote.recent_connectors} discreet />
+      <div className="absolute inset-x-0 top-0 bottom-[24%]">
+        <NeuralSphere state={state} levelSource={coreLevel} ambient maxFps={20} fill={0.82} />
       </div>
-      <div className="absolute left-0 right-0 bottom-[7vh] flex flex-col items-center pointer-events-none select-none">
-        <div
-          className="text-[clamp(26px,3.6vw,48px)] font-extralight tracking-[0.6em] pl-[0.6em]"
-          style={{ color: '#dffbff', textShadow: '0 0 22px #5ff6ffaa, 0 0 60px #1e6bff66' }}
-        >
-          J.A.R.V.I.S.
-        </div>
-        <div className="mt-3 flex items-center gap-2 text-[11px] tracking-[0.4em] pl-[0.4em]" style={{ color: online ? '#5ff6ff' : '#ffb020' }}>
-          <span className="w-1.5 h-1.5 rounded-full jarvis-blink" style={{ background: online ? '#27e39a' : '#ffb020' }} />
-          {online ? 'ONLINE' : 'RECONECTANDO'}
-        </div>
-      </div>
-      <div className="absolute top-6 right-8 text-[12px] tracking-[0.3em] tabular-nums pointer-events-none" style={{ color: '#4fa9c4' }}>
-        {now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
-      </div>
+      <CoreClock now={now} weather={weather} />
     </div>
   );
 }

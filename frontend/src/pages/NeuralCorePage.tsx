@@ -62,7 +62,7 @@ interface Weather {
 }
 
 /** Temperature of the user's city, refreshed every 10 minutes. */
-function useWeather(): Weather | null {
+export function useWeather(): Weather | null {
   const [weather, setWeather] = useState<Weather | null>(null);
   useEffect(() => {
     let cancelled = false;
@@ -85,7 +85,7 @@ function useWeather(): Weather | null {
 }
 
 /** Time and long date in Brazilian Portuguese, refreshed every 10 s. */
-function useNow(): { time: string; date: string } {
+export function useNow(): { time: string; date: string } {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const id = setInterval(() => setNow(new Date()), 10_000);
@@ -292,22 +292,7 @@ export function NeuralCorePage() {
           <NeuralSphere state={state} levelSource={coreLevel} fill={0.82} />
         </div>
         <h1 className="sr-only">J.A.R.V.I.S. — {STATE_LABELS[state]}</h1>
-        <div
-          className="absolute inset-x-0 bottom-[9%] flex flex-col items-center pointer-events-none select-none"
-          style={{ color: '#e8eeff' }}
-        >
-          <div className="text-[clamp(34px,5vw,64px)] font-extralight tabular-nums tracking-[0.08em]" style={{ textShadow: '0 0 18px #9fb4ff33' }}>
-            {now.time}
-          </div>
-          <div className="mt-1 text-[12px] tracking-[0.28em] uppercase" style={{ color: '#9aa6bd' }}>
-            {now.date}
-          </div>
-          {weather && weather.temperature !== null && (
-            <div className="mt-2 text-[13px] tracking-[0.22em] uppercase" style={{ color: '#c9d3e6' }}>
-              {weather.city} · {Math.round(weather.temperature)}°
-            </div>
-          )}
-        </div>
+        <CoreClock now={now} weather={weather} />
         <p className="sr-only" aria-live="polite">{subtitle}</p>
       </section>
 
@@ -364,6 +349,28 @@ export function NeuralCorePage() {
           )}
         </form>
       </footer>
+    </div>
+  );
+}
+
+/** Time, date and temperature under the core (main screen and rest mode). */
+export function CoreClock({ now, weather }: { now: { time: string; date: string }; weather: Weather | null }) {
+  return (
+    <div
+      className="absolute inset-x-0 bottom-[9%] flex flex-col items-center pointer-events-none select-none"
+      style={{ color: '#e8eeff' }}
+    >
+      <div className="text-[clamp(34px,5vw,64px)] font-extralight tabular-nums tracking-[0.08em]" style={{ textShadow: '0 0 18px #9fb4ff33' }}>
+        {now.time}
+      </div>
+      <div className="mt-1 text-[12px] tracking-[0.28em] uppercase" style={{ color: '#9aa6bd' }}>
+        {now.date}
+      </div>
+      {weather && weather.temperature !== null && (
+        <div className="mt-2 text-[13px] tracking-[0.22em] uppercase" style={{ color: '#c9d3e6' }}>
+          {weather.city} · {Math.round(weather.temperature)}°
+        </div>
+      )}
     </div>
   );
 }

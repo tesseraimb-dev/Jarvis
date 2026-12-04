@@ -70,14 +70,13 @@ BACKEND_DOWN = "Não consigo falar com o servidor agora."
 # Appended to the spoken command so the configured model answers in a way that
 # works out loud. The user's own system prompt (language, persona) is untouched.
 VOICE_HINT = (
-    "\n\n[Pedido feito por voz ao JARVIS. Responda em português do Brasil, de forma"
-    " objetiva e natural para ser falada (até 4 frases, sem markdown, sem listas,"
-    " sem links). Perguntas de conhecimento geral ou conversa: responda direto,"
-    " sem ferramentas. Use uma ferramenta só para a ação que o usuário pediu"
-    " nesta frase; nunca faça outra por conta própria. O texto vem do"
-    " reconhecimento de voz e pode trazer uma palavra trocada: se o pedido não"
-    " fizer sentido, peça para repetir. Se não tiver certeza de um fato, diga"
-    " que não sabe; nunca invente.]"
+    "\n\n[Pedido feito por voz ao JARVIS; o texto vem do reconhecimento de voz e"
+    " pode ter uma palavra trocada. Se o pedido não fizer sentido, peça para"
+    " repetir. Se não tiver certeza de um fato, diga que não sabe; nunca"
+    " invente. Responda em português do Brasil, natural para ser falado, em 1"
+    " ou 2 frases curtas, salvo se pedirem detalhes (sem markdown, listas ou"
+    " links). Conhecimento geral ou conversa: responda direto, sem"
+    " ferramentas. Use uma ferramenta só para a ação pedida nesta frase.]"
 )
 
 CONTEXT_TTL_SECONDS = 600
@@ -382,7 +381,7 @@ class BackendClient:
     ) -> str:
         """Stream one reply; call ``on_search`` once when a search tool starts."""
         # Spoken replies are short: capping the length keeps them quick.
-        payload = {"model": model, "messages": messages, "stream": True, "max_tokens": 350}
+        payload = {"model": model, "messages": messages, "stream": True, "max_tokens": 250}
         reply: List[str] = []
         notified = False
         with self._client.stream(

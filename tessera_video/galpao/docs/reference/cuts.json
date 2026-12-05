@@ -1,0 +1,19 @@
+{
+ "source": "/root/.claude/uploads/f3609edb-c3b1-5454-83a8-d03f889cb7fa/796a9677-copy_7FC95389-971A-4255-83CB-01154F6509D0.mov",
+ "duration": 10.007,
+ "threshold": 0.25,
+ "note": "hard cuts only; seamless transitions (match cuts, morphs, irises) are not counted",
+ "cuts": [
+  4.1,
+  8.233
+ ],
+ "shots": [
+  4.1,
+  4.133,
+  1.774
+ ],
+ "shot_count": 3,
+ "mean_shot_s": 3.336,
+ "median_shot_s": 4.1,
+ "cuts_per_10s": 2
+}

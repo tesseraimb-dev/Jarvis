@@ -464,3 +464,40 @@ def test_whisper_prompt_includes_my_sites(monkeypatch, tmp_path):
     prompt = whisper_prompt()
     assert prompt.startswith(WHISPER_PROMPT)
     assert "tessera.imb.br." in prompt
+
+
+class _FakeTranscriber:
+    def __init__(self, probe_text, full_text):
+        self.probe_text, self.full_text, self.calls = probe_text, full_text, []
+
+    def probe(self, wav):
+        self.calls.append("probe")
+        return self.probe_text
+
+    def transcribe(self, wav):
+        self.calls.append("full")
+        return self.full_text
+
+
+def _service_with(transcriber):
+    import numpy as np
+
+    from openjarvis.voice.service import VoiceService
+
+    service = VoiceService.__new__(VoiceService)
+    service.transcriber = transcriber
+    return service, np.zeros(16000 * 3, dtype=np.int16)
+
+
+def test_sound_without_wake_word_only_runs_the_cheap_probe():
+    t = _FakeTranscriber("Se tiver alguma coisa na ca...", "unused")
+    service, audio = _service_with(t)
+    assert service._wake_transcript(audio) == "Se tiver alguma coisa na ca..."
+    assert t.calls == ["probe"]
+
+
+def test_wake_word_is_confirmed_by_the_full_model():
+    t = _FakeTranscriber("Jarvis, quais são os meus.", "Jarvis, quais são os meus compromissos?")
+    service, audio = _service_with(t)
+    assert service._wake_transcript(audio) == "Jarvis, quais são os meus compromissos?"
+    assert t.calls == ["probe", "full"]

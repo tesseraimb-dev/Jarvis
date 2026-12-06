@@ -212,3 +212,14 @@ def test_document_with_the_spoken_name_still_opens(monkeypatch, on_mac):
     monkeypatch.setattr(mac_control, "find_files", lambda q, limit=10: ["/Users/x/Relatório de Vendas 2026.xlsx"])
     assert MacOpenTool().execute(target="relatório de vendas").success
     assert rec.calls[-1] == ["open", "/Users/x/Relatório de Vendas 2026.xlsx"]
+
+
+def test_site_heard_without_its_ending(monkeypatch, tmp_path):
+    import json
+
+    path = tmp_path / "sites.json"
+    path.write_text(json.dumps({"crm": "https://crm.somosdono.ai/empresas/x"}), encoding="utf-8")
+    monkeypatch.setattr(mac_control, "sites_path", lambda: path)
+    assert mac_control.known_site("crm.somosdono") == "https://crm.somosdono.ai/empresas/x"
+    assert mac_control.known_site("crm") == "https://crm.somosdono.ai/empresas/x"
+    assert mac_control.known_site("somos") is None

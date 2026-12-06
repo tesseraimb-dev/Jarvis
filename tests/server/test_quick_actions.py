@@ -157,3 +157,34 @@ def test_future_claim_without_action_is_not_passed_on():
 
     said = "Vou abrir o site tesera.imb.br no seu navegador agora mesmo!"
     assert guard_unperformed_claim(said, []) == HONEST_FALLBACK
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "Abra os meus compromissos para hoje.",
+        "Quais são os meus compromissos para hoje?",
+        "Jarvis, o que tem na minha agenda?",
+        "tenho alguma reunião hoje",
+        "Mostre meus eventos de hoje",
+    ],
+)
+def test_agenda_questions_read_the_calendar(said):
+    action = match_quick_action(said)
+    assert action is not None
+    assert (action.tool, action.params) == ("apple_app", {"action": "eventos_hoje"})
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "Crie um evento amanhã às 10 horas",
+        "Quais são meus compromissos de amanhã?",
+        "agende uma reunião com o João",
+        "cancela a reunião das três",
+    ],
+)
+def test_other_agenda_requests_go_to_the_agent(said):
+    action = match_quick_action(said)
+    assert action is None or action.params.get("action") != "eventos_hoje"
+    assert action is None or action.tool != "mac_open"

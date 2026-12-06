@@ -125,6 +125,23 @@ def _site_in_sentence(text: str) -> Optional[str]:
     return None
 
 
+# "quais são meus compromissos hoje", "abra os meus compromissos para hoje",
+# "o que tem na agenda": today's events from the Calendar. Creating or
+# changing an event, or another day, is left to the agent.
+_AGENDA = re.compile(r"\b(?:compromiss\w*|agenda|eventos?|reuni(?:[aã]o|[oõ]es))\b", re.IGNORECASE)
+_AGENDA_OTHER = re.compile(
+    r"\b(?:cri\w*|marc\w*|agend(?:e|ar|ou)|adicion\w*|coloc\w*|nov[oa]|apag\w*|cancel\w*|mud\w*|remarc\w*|"
+    r"amanh[aã]|ontem|semana|m[eê]s|segunda|ter[cç]a|quarta|quinta|sexta|s[aá]bado|domingo|dia\s+\d)",
+    re.IGNORECASE,
+)
+
+
+def match_agenda(text: str) -> Optional["QuickAction"]:
+    if len(text) > 100 or not _AGENDA.search(text) or _AGENDA_OTHER.search(text):
+        return None
+    return QuickAction(tool="apple_app", params={"action": "eventos_hoje"})
+
+
 @dataclass(frozen=True)
 class QuickAction:
     tool: str
@@ -153,6 +170,9 @@ def match_quick_action(text: str) -> Optional[QuickAction]:
     site = _site_in_sentence(text)
     if site:
         return QuickAction(tool="mac_open", params={"target": site})
+    agenda = match_agenda(text)
+    if agenda is not None:
+        return agenda
     if _COMPLEX.search(text):
         return None
     candidates = [text]

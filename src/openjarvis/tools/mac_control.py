@@ -201,7 +201,8 @@ def known_site(target: str) -> Optional[str]:
     best, best_d = None, 99
     for name, url in sites.items():
         host = re.sub(r"^https?://(?:www\.)?", "", url).split("/")[0].lower()
-        for option in (name, host):
+        bare = re.sub(r"(?:\.(?:com|net|org|ai|io|app|imb))?(?:\.br)?$", "", host)
+        for option in (name, host, bare):
             d = _distance(said, option)
             limit = 0 if len(option) < 5 else (1 if len(option) < 8 else 2)
             if d <= limit and d < best_d:

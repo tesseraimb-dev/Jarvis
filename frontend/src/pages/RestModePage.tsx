@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router';
-import { NeuralSphere } from '../components/Neural/NeuralSphere';
+import { HudCore } from '../components/Neural/HudCore';
 import { startPresence, usePresenceStore, useVisualState } from '../lib/jarvis-presence';
 import { enterRestWindow, exitRestWindow } from '../lib/rest-mode';
 import { CoreClock, coreLevel, useNow, useTtsPresenceSync, useWeather } from './NeuralCorePage';
@@ -66,7 +66,7 @@ export function RestModePage() {
   return (
     <div className="fixed inset-0 z-50 overflow-hidden" style={{ background: '#000000' }} aria-label="Modo descanso do JARVIS">
       <div className="absolute inset-x-0 top-0 bottom-[24%]">
-        <NeuralSphere state={state} levelSource={coreLevel} ambient maxFps={20} fill={0.82} />
+        <HudCore state={state} levelSource={coreLevel} fill={0.82} />
       </div>
       <CoreClock now={now} weather={weather} />
     </div>

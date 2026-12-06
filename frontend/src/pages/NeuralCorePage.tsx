@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { Mic, MicOff, Moon, Send, Square, Volume2, VolumeX } from 'lucide-react';
-import { NeuralSphere } from '../components/Neural/NeuralSphere';
+import { HudCore } from '../components/Neural/HudCore';
 import {
   STATE_LABELS,
   envelopeLevel,
@@ -289,7 +289,7 @@ export function NeuralCorePage() {
       <section className="absolute inset-0" aria-label="Núcleo do JARVIS">
         {/* The sphere sits in the upper part, the clock below it. */}
         <div className="absolute inset-x-0 top-0 bottom-[24%]">
-          <NeuralSphere state={state} levelSource={coreLevel} fill={0.82} />
+          <HudCore state={state} levelSource={coreLevel} fill={0.82} />
         </div>
         <h1 className="sr-only">J.A.R.V.I.S. — {STATE_LABELS[state]}</h1>
         <CoreClock now={now} weather={weather} />

@@ -1,0 +1,80 @@
+/* HUD core (HudCore.tsx). Only transform and opacity ever animate, so the
+   compositor moves pre-drawn layers and nothing is repainted. */
+.hud {
+  --c: #5ff6ff;
+  --a: #ffc95c;
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  container-type: size;
+  pointer-events: none;
+}
+.hud[data-state='thinking'],
+.hud[data-state='searching'] {
+  --c: #ffd27a;
+}
+.hud[data-state='error'] {
+  --c: #ff5a4a;
+  --a: #ff5a4a;
+}
+.hud-box {
+  position: relative;
+  width: min(calc(var(--fill) * 100cqw), calc(var(--fill) * 100cqh));
+  aspect-ratio: 1;
+}
+.hud-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.hud-spin {
+  will-change: transform;
+  animation: hud-spin var(--t, 60s) linear infinite;
+}
+.hud-rev {
+  animation-direction: reverse;
+}
+@keyframes hud-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.hud svg * {
+  fill: none;
+  stroke: var(--c);
+  transition: stroke 0.6s;
+}
+.hud-faint { stroke-width: 1; opacity: 0.25; }
+.hud-tick line { stroke-width: 1.4; opacity: 0.55; }
+.hud-dim line { opacity: 0.3; }
+.hud-arc path { stroke-width: 6; opacity: 0.8; stroke-linecap: butt; }
+.hud-thin path, path.hud-thin { stroke-width: 2; opacity: 0.6; }
+.hud .hud-accent path { stroke: var(--a); stroke-width: 3; opacity: 0.9; }
+.hud-dots { stroke-width: 3; stroke-dasharray: 1.5 7; opacity: 0.7; }
+.hud-line { stroke-width: 1.2; opacity: 0.5; }
+.hud .hud-mark { fill: var(--a); stroke: none; }
+.hud-ring { stroke-width: 3; opacity: 0.9; }
+.hud .hud-heart { fill: color-mix(in srgb, var(--c) 25%, transparent); stroke-width: 2; }
+
+.hud-core {
+  position: absolute;
+  inset: 0;
+  will-change: transform, opacity;
+  opacity: 0.85;
+  transition: opacity 0.4s;
+}
+.hud[data-state='standby'] .hud-core { opacity: 0.7; }
+.hud-glow {
+  position: absolute;
+  inset: 27%;
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--c) 55%, white) 0%, color-mix(in srgb, var(--c) 35%, transparent) 30%, transparent 70%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-spin { animation: none; }
+}
